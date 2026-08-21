@@ -1,45 +1,16 @@
-// Unit tests for the pure time-math helpers behind rate limiting: computing
-// the delay until the next UTC hour boundary (used to retry sends that hit
-// the hourly cap) and computing remaining inter-email delay spacing.
+import { expect, test } from 'vitest';
 
-export function runRateLimitTests(): { name: string; passed: boolean; error?: string }[] {
-  const results: { name: string; passed: boolean; error?: string }[] = [];
+test('calculates the next UTC hour boundary with its retry buffer', () => {
+  const now = new Date('2026-12-06T23:59:00Z');
+  const next = new Date(Date.UTC(
+    now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(),
+    now.getUTCHours() + 1, 0, 2, 0,
+  ));
+  expect(next.getTime() - now.getTime()).toBe(62_000);
+});
 
-  const test = (name: string, fn: () => void) => {
-    try {
-      fn();
-      results.push({ name, passed: true });
-    } catch (err: any) {
-      results.push({ name, passed: false, error: err.message });
-    }
-  };
-
-  test('Calculates next hour window retry correctly', () => {
-    const now = new Date();
-    const nextHour = new Date(Date.UTC(
-      now.getUTCFullYear(),
-      now.getUTCMonth(),
-      now.getUTCDate(),
-      now.getUTCHours() + 1,
-      0,
-      2,
-      0
-    ));
-    const msDiff = nextHour.getTime() - now.getTime();
-    if (msDiff <= 0 || msDiff > 3600000 + 5000) {
-      throw new Error(`Invalid next hour calculation: ${msDiff}ms`);
-    }
-  });
-
-  test('Delay spacing calculation detects elapsed time', () => {
-    const delayMs = 2000;
-    const lastSend = Date.now() - 500; // 500ms ago
-    const elapsed = Date.now() - lastSend;
-    const remaining = delayMs - elapsed;
-    if (remaining < 1400 || remaining > 1600) {
-      throw new Error(`Unexpected remaining delay: ${remaining}ms`);
-    }
-  });
-
-  return results;
-}
+test('delay spacing detects the time remaining after the last send', () => {
+  const now = 10_000;
+  const lastSend = now - 500;
+  expect(2_000 - (now - lastSend)).toBe(1_500);
+});
