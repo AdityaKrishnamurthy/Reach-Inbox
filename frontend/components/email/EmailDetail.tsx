@@ -2,7 +2,7 @@
 
 // Full detail view for a single scheduled/sent email. Renders sender/
 // recipient metadata, the rendered email body, and per-email campaign stats
-// (delay, hourly limit, attempts), plus star/archive/delete/restore actions
+// (delay, hourly limit, attempts), plus star/retry/archive/delete/restore actions
 // that call the backend and then navigate back to the originating list.
 
 import React, { useState, useEffect } from 'react';
@@ -16,6 +16,7 @@ import {
   ArchiveRestore,
   Trash2,
   RotateCcw,
+  RefreshCw,
 } from 'lucide-react';
 import { EmailStatusBadge } from '../ui/Badge';
 import { useAuth } from '@/lib/auth-context';
@@ -117,6 +118,9 @@ export const EmailDetail: React.FC<EmailDetailProps> = ({ email }) => {
 
   const defaultListPath = email.status === 'sent' || email.status === 'failed' ? '/dashboard/sent' : '/dashboard/scheduled';
 
+  const handleRetry = () =>
+    runAction(() => fetchApi(`/api/emails/${email.id}/retry`, { method: 'POST' }), 'Email queued to send again.', '/dashboard/sent');
+
   const handleArchive = () =>
     runAction(() => fetchApi(`/api/emails/${email.id}/archive`, { method: 'PATCH' }), 'Email archived.', defaultListPath);
 
@@ -201,6 +205,19 @@ export const EmailDetail: React.FC<EmailDetailProps> = ({ email }) => {
               title={isStarred ? 'Unstar' : 'Star'}
             >
               <Star className={`w-4 h-4 ${isStarred ? 'fill-amber-400' : ''}`} />
+            </button>
+          )}
+
+          {/* Retry Action (failed emails only) */}
+          {email.status === 'failed' && !email.isDeleted && (
+            <button
+              type="button"
+              onClick={handleRetry}
+              disabled={isActionPending}
+              className="p-2 rounded-full text-gray-400 hover:text-emerald-600 hover:bg-emerald-50 transition-colors disabled:opacity-50"
+              title="Retry"
+            >
+              <RefreshCw className="w-4 h-4" />
             </button>
           )}
 

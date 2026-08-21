@@ -5,7 +5,7 @@
 // the hourly cap is hit, and updates both the email row and its parent
 // campaign's status after each send attempt.
 
-import { Worker, Job, DelayedError } from 'bullmq';
+import { Worker, Job, DelayedError, UnrecoverableError } from 'bullmq';
 import { createRedisConnection } from '../config/redis';
 import { EMAIL_QUEUE_NAME } from '../queue/email.queue';
 import { config } from '../config/env';
@@ -13,6 +13,15 @@ import { query } from '../db';
 import { EmailJobData, ScheduledEmail, Sender } from '../types/db';
 import { SmtpService } from '../services/smtp.service';
 import { RateLimitService } from '../services/rate-limit.service';
+
+/**
+ * SMTP 5xx replies and envelope errors (for example an invalid address) will
+ * not succeed on a later attempt, so they skip the retry schedule.
+ */
+export const isPermanentSendError = (err: any): boolean => {
+  const code = Number(err?.responseCode);
+  return (code >= 500 && code < 600) || err?.code === 'EENVELOPE';
+};
 
 export class EmailWorker {
   private static workerInstance: Worker<EmailJobData> | null = null;
@@ -177,20 +186,24 @@ export class EmailWorker {
     } catch (sendError: any) {
       console.error(`[Email Worker Send Error for ${recipientEmail}]:`, sendError.message);
 
-      // Update state to 'failed'
+      const permanent = isPermanentSendError(sendError);
+      const retriesLeft = job.attemptsMade + 1 < (job.opts.attempts ?? 1);
+      const reason = sendError.message || 'SMTP sending failed';
+
+      // A retryable error goes back to 'scheduled' with the last error kept;
+      // only a permanent error or the final attempt lands in 'failed'.
       await query(
         `UPDATE scheduled_emails
-         SET status = 'failed',
-             failure_reason = $1,
+         SET status = $1,
+             failure_reason = $2,
              updated_at = NOW()
-         WHERE id = $2`,
-        [sendError.message || 'SMTP sending failed', scheduledEmailId]
+         WHERE id = $3`,
+        [!permanent && retriesLeft ? 'scheduled' : 'failed', reason, scheduledEmailId]
       );
 
-      // Check if campaign is completed/failed
       await this.checkAndUpdateCampaignCompletion(campaignId);
 
-      throw sendError;
+      throw permanent ? new UnrecoverableError(reason) : sendError;
     }
   }
 

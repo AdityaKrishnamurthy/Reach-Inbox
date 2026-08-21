@@ -148,6 +148,27 @@ export class EmailController {
   }
 
   /**
+   * POST /api/emails/:id/retry - re-queues a failed email
+   */
+  static async retry(req: Request, res: Response): Promise<void> {
+    try {
+      if (!req.user) {
+        res.status(401).json({ error: 'Unauthorized' });
+        return;
+      }
+      const ok = await EmailService.retryFailedEmail(req.user.id, req.params.id);
+      if (!ok) {
+        res.status(404).json({ error: 'No failed email with this ID' });
+        return;
+      }
+      res.json({ success: true });
+    } catch (error: any) {
+      console.error('[Retry Email Error]:', error);
+      res.status(500).json({ error: 'Failed to retry email' });
+    }
+  }
+
+  /**
    * PATCH /api/emails/:id/archive
    */
   static async archive(req: Request, res: Response): Promise<void> {

@@ -7,6 +7,7 @@
 import { Queue, JobsOptions } from 'bullmq';
 import { createRedisConnection } from '../config/redis';
 import { EmailJobData } from '../types/db';
+import { config } from '../config/env';
 
 export const EMAIL_QUEUE_NAME = 'email-send-queue';
 
@@ -15,10 +16,12 @@ export const emailQueue = new Queue<EmailJobData>(EMAIL_QUEUE_NAME, {
   defaultJobOptions: {
     removeOnComplete: false,
     removeOnFail: false,
-    attempts: 3,
+    // Transient SMTP errors retry with 1x, 2x, 4x, 8x the base delay; the
+    // worker marks permanent rejections unrecoverable so they fail at once.
+    attempts: config.worker.maxAttempts,
     backoff: {
       type: 'exponential',
-      delay: 5000,
+      delay: config.worker.retryBackoffMs,
     },
   },
 });

@@ -280,31 +280,75 @@ describe.skipIf(!integrationEnabled)('scheduler integration', () => {
     expect((await emails(row.id)).status).toBe(404);
   });
 
-  it('records a rejected SMTP delivery as failed', async () => {
-    const { emailQueue } = await import('../queue/email.queue');
+  async function withMockedTransport(sendMail: ReturnType<typeof vi.fn>, run: () => Promise<void>) {
     const { SmtpService } = await import('../services/smtp.service');
     const { startEmailWorker, stopEmailWorker } = await import('../worker/email.worker');
     const { default: nodemailer } = await import('nodemailer');
-    const sendMail = vi.fn().mockRejectedValue(new Error('Mailbox rejected'));
     const transport = vi.spyOn(SmtpService, 'getTransporter').mockResolvedValue({
       transporter: { sendMail } as unknown as ReturnType<typeof nodemailer.createTransport>,
       fromAddress: 'sender@example.test',
     });
+    startEmailWorker();
     try {
-      const response = await schedule({ recipients: ['reject@example.test'], delayMs: 1 });
-      const [row] = await scheduledRows((await response.json()).campaignId);
-      startEmailWorker();
-      await vi.waitFor(async () => {
-        expect(await scheduledRows(row.campaign_id)).toMatchObject([
-          { status: 'failed', attempts: 1, failure_reason: 'Mailbox rejected' },
-        ]);
-        expect(await (await emailQueue.getJob(row.id))?.getState()).toBe('delayed');
-      });
-      expect(sendMail).toHaveBeenCalledOnce();
-      await (await emailQueue.getJob(row.id))?.remove();
+      await run();
     } finally {
       await stopEmailWorker();
       transport.mockRestore();
     }
+  }
+
+  it('keeps a transient SMTP error scheduled for a backoff retry', async () => {
+    const { emailQueue } = await import('../queue/email.queue');
+    const sendMail = vi.fn().mockRejectedValue(new Error('Connection reset'));
+    await withMockedTransport(sendMail, async () => {
+      const response = await schedule({ recipients: ['transient@example.test'], delayMs: 1 });
+      const [row] = await scheduledRows((await response.json()).campaignId);
+      await vi.waitFor(async () => {
+        expect(await scheduledRows(row.campaign_id)).toMatchObject([
+          { status: 'scheduled', attempts: 1, failure_reason: 'Connection reset' },
+        ]);
+        const job = await emailQueue.getJob(row.id);
+        expect(await job?.getState()).toBe('delayed');
+        expect(job?.opts.attempts).toBe(5);
+      });
+      expect(sendMail).toHaveBeenCalledOnce();
+      await (await emailQueue.getJob(row.id))?.remove();
+    });
+  });
+
+  it('fails a permanent SMTP rejection at once and sends it after a manual retry', async () => {
+    const { emailQueue } = await import('../queue/email.queue');
+    const rejection = Object.assign(new Error('550 Mailbox unavailable'), { responseCode: 550 });
+    const sendMail = vi.fn().mockRejectedValueOnce(rejection).mockResolvedValue({ messageId: '<retry@example.test>' });
+    await withMockedTransport(sendMail, async () => {
+      const response = await schedule({ recipients: ['reject@example.test'], delayMs: 1 });
+      const [row] = await scheduledRows((await response.json()).campaignId);
+      await vi.waitFor(async () => {
+        expect(await scheduledRows(row.campaign_id)).toMatchObject([
+          { status: 'failed', attempts: 1, failure_reason: '550 Mailbox unavailable' },
+        ]);
+        expect(await (await emailQueue.getJob(row.id))?.getState()).toBe('failed');
+      });
+      const failed = await fetch(`${baseUrl}/api/emails/sent?status=failed&search=reject`, { headers: { cookie } });
+      expect(await failed.json()).toMatchObject({ data: [{ id: row.id, status: 'failed' }] });
+
+      const retry = (id: string) => fetch(`${baseUrl}/api/emails/${id}/retry`, { method: 'POST', headers: { cookie } });
+      expect((await retry(row.id)).status).toBe(200);
+      await vi.waitFor(async () => {
+        expect(await scheduledRows(row.campaign_id)).toMatchObject([
+          { status: 'sent', attempts: 2, failure_reason: null },
+        ]);
+      });
+      expect(sendMail).toHaveBeenCalledTimes(2);
+      expect((await retry(row.id)).status).toBe(404);
+    });
+  });
+
+  it('classifies SMTP 5xx and envelope errors as permanent', async () => {
+    const { isPermanentSendError } = await import('../worker/email.worker');
+    expect(isPermanentSendError({ responseCode: 550 })).toBe(true);
+    expect(isPermanentSendError({ code: 'EENVELOPE' })).toBe(true);
+    expect(isPermanentSendError({ responseCode: 421 })).toBe(false);
+    expect(isPermanentSendError(new Error('Connection reset'))).toBe(false);
   });
 });

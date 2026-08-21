@@ -28,6 +28,8 @@ export const config = {
     // When false the API only schedules; run `npm run worker` processes to send.
     runInApi: process.env.RUN_WORKER_IN_API !== 'false',
     concurrency: parseInt(process.env.WORKER_CONCURRENCY || '5', 10),
+    maxAttempts: parseInt(process.env.SEND_MAX_ATTEMPTS || '5', 10),
+    retryBackoffMs: parseInt(process.env.SEND_RETRY_BACKOFF_MS || '5000', 10),
     defaultHourlyLimit: parseInt(process.env.DEFAULT_HOURLY_LIMIT || '50', 10),
     defaultDelayMs: parseInt(process.env.DEFAULT_DELAY_MS || '2000', 10),
   },

@@ -277,7 +277,7 @@ export class ScheduleService {
    * transaction committed). Safe to call on every boot: idempotent since BullMQ's
    * jobId (= scheduled_emails.id) de-duplicates against any job that did make it in.
    */
-  static async reconcileOrphanedJobs(): Promise<number> {
+  static async reconcileOrphanedJobs(onlyEmailId?: string): Promise<number> {
     const orphanedRes = await query<
       ScheduledEmail & Pick<Campaign, 'user_id' | 'sender_id' | 'subject' | 'body' | 'delay_ms' | 'hourly_limit'>
     >(
@@ -285,7 +285,9 @@ export class ScheduleService {
        FROM scheduled_emails se
        JOIN campaigns c ON se.campaign_id = c.id
        WHERE NOT se.is_deleted
-         AND (se.status = 'scheduled' OR (se.status = 'processing' AND se.bull_job_id IS NULL))`
+         AND (se.status = 'scheduled' OR (se.status = 'processing' AND se.bull_job_id IS NULL))
+         ${onlyEmailId ? 'AND se.id = $1' : ''}`,
+      onlyEmailId ? [onlyEmailId] : []
     );
 
     if (orphanedRes.rows.length === 0) {

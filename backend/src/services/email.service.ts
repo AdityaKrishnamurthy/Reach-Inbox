@@ -5,7 +5,8 @@
 // BullMQ job so it is never sent after being moved to trash.
 
 import { query } from '../db';
-import { cancelEmailJob } from '../queue/email.queue';
+import { cancelEmailJob, emailQueue } from '../queue/email.queue';
+import { ScheduleService } from './schedule.service';
 
 export interface EmailQueryFilters {
   userId: string;
@@ -433,6 +434,37 @@ export class EmailService {
     }
 
     await query('DELETE FROM scheduled_emails WHERE id = $1', [emailId]);
+    return true;
+  }
+
+  /**
+   * Puts a failed email back on the queue to send now. Only rows in 'failed'
+   * (retries exhausted or a permanent SMTP rejection) can be retried.
+   */
+  static async retryFailedEmail(userId: string, emailId: string): Promise<boolean> {
+    const existing = await query<{ campaign_id: string }>(
+      `SELECT se.campaign_id
+       FROM scheduled_emails se
+       JOIN campaigns c ON se.campaign_id = c.id
+       WHERE se.id = $1 AND c.user_id = $2 AND se.status = 'failed' AND se.is_deleted = FALSE`,
+      [emailId, userId]
+    );
+    if (existing.rows.length === 0) return false;
+
+    // The failed BullMQ job still holds this row's jobId; free it first.
+    const oldJob = await emailQueue.getJob(emailId);
+    if (oldJob && (await oldJob.getState()) === 'failed') await oldJob.remove();
+
+    await query(
+      `UPDATE scheduled_emails
+       SET status = 'scheduled', failure_reason = NULL, scheduled_at = NOW(), bull_job_id = NULL, updated_at = NOW()
+       WHERE id = $1`,
+      [emailId]
+    );
+    await query(`UPDATE campaigns SET status = 'scheduled', updated_at = NOW() WHERE id = $1`, [
+      existing.rows[0].campaign_id,
+    ]);
+    await ScheduleService.reconcileOrphanedJobs(emailId);
     return true;
   }
 

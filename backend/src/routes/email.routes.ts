@@ -1,6 +1,6 @@
 // Routes for reading and managing scheduled email records: the
 // Scheduled/Sent/Archived/Trash list views, counts, batch lookup by ID, and
-// per-email archive/unarchive/restore/delete actions. Mounted at /api/emails.
+// per-email retry/archive/unarchive/restore/delete actions. Mounted at /api/emails.
 
 import { Router } from 'express';
 import { EmailController } from '../controllers/email.controller';
@@ -15,6 +15,7 @@ router.get('/trash', requireAuth, EmailController.getTrash);
 router.get('/counts', requireAuth, EmailController.getCounts);
 router.post('/by-ids', requireAuth, EmailController.getByIds);
 
+router.post('/:id/retry', requireAuth, EmailController.retry);
 router.patch('/:id/archive', requireAuth, EmailController.archive);
 router.patch('/:id/unarchive', requireAuth, EmailController.unarchive);
 router.patch('/:id/restore', requireAuth, EmailController.restore);
