@@ -74,7 +74,7 @@ sequenceDiagram
 - **PostgreSQL as the source of truth.** A campaign and its recipients are committed together before enqueueing. At startup, reconciliation looks for pending rows that need an active queue job.
 - **Idempotency at two boundaries.** A client request key protects campaign creation. A stable row ID deduplicates queue jobs, and a worker skips rows already marked sent. An SMTP accept followed by a database failure still leaves an ambiguous delivery outcome.
 - **Atomic quotas.** Redis Lua checks and reserves sender limits together. Worker concurrency can exceed one while the quota and minimum gap remain sender-specific.
-- **Single-process deployment.** The default backend starts the API and worker together for smaller installations. PostgreSQL, Redis, and SMTP still have independent failure modes. Ethereal provides sandbox previews.
+- **Separate or combined worker.** By default the API process also runs the worker, which suits a single free-tier host. Set `RUN_WORKER_IN_API=false` and start `npm run worker --workspace=backend` (or `npm run start:worker` after a build) to scale sending on its own. `docker compose --profile app up -d --build` runs the API with two workers; add `--scale worker=4` for more. PostgreSQL, Redis, and SMTP still have independent failure modes. Ethereal provides sandbox previews.
 
 ## Deployment configuration
 

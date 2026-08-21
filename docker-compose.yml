@@ -32,6 +32,45 @@ services:
       timeout: 5s
       retries: 5
 
+  # Full stack for load tests and multi-worker runs:
+  #   docker compose --profile app up -d --build --scale worker=4
+  api:
+    profiles: ["app"]
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    env_file:
+      - path: .env
+        required: false
+    environment: &backend-env
+      NODE_ENV: ${NODE_ENV:-development}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-email_scheduler}
+      REDIS_URL: redis://redis:6379
+      RUN_WORKER_IN_API: "false"
+    ports:
+      - "${API_PORT:-5000}:5000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  worker:
+    profiles: ["app"]
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    command: ["node", "backend/dist/worker/main.js"]
+    env_file:
+      - path: .env
+        required: false
+    environment: *backend-env
+    deploy:
+      replicas: 2
+    depends_on:
+      api:
+        condition: service_started
+
 volumes:
   postgres_data:
     driver: local

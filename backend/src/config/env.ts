@@ -25,6 +25,8 @@ export const config = {
     callbackUrl: process.env.GOOGLE_CALLBACK_URL || 'http://localhost:5000/api/auth/google/callback',
   },
   worker: {
+    // When false the API only schedules; run `npm run worker` processes to send.
+    runInApi: process.env.RUN_WORKER_IN_API !== 'false',
     concurrency: parseInt(process.env.WORKER_CONCURRENCY || '5', 10),
     defaultHourlyLimit: parseInt(process.env.DEFAULT_HOURLY_LIMIT || '50', 10),
     defaultDelayMs: parseInt(process.env.DEFAULT_DELAY_MS || '2000', 10),

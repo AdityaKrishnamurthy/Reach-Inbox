@@ -20,8 +20,8 @@ const startServer = async () => {
 
     const server = app.listen(config.port, () => {
       console.log(`Server listening on port ${config.port} in ${config.nodeEnv} mode`);
-      // Start BullMQ email worker
-      startEmailWorker();
+      // Single-process mode for small hosts; otherwise run src/worker/main.ts separately
+      if (config.worker.runInApi) startEmailWorker();
       // Re-enqueue any scheduled_emails rows that were persisted but never got a
       // BullMQ job (crash/transient failure between DB commit and enqueue)
       ScheduleService.reconcileOrphanedJobs().catch((err) => {
