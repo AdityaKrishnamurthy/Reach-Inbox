@@ -5,9 +5,9 @@
 // the hourly cap is hit, and updates both the email row and its parent
 // campaign's status after each send attempt.
 
-import { Worker, Job } from 'bullmq';
+import { Worker, Job, DelayedError } from 'bullmq';
 import { createRedisConnection } from '../config/redis';
-import { EMAIL_QUEUE_NAME, enqueueEmailJob } from '../queue/email.queue';
+import { EMAIL_QUEUE_NAME } from '../queue/email.queue';
 import { config } from '../config/env';
 import { query } from '../db';
 import { EmailJobData, ScheduledEmail, Sender } from '../types/db';
@@ -28,8 +28,8 @@ export class EmailWorker {
     this.connection = createRedisConnection();
     this.workerInstance = new Worker<EmailJobData>(
       EMAIL_QUEUE_NAME,
-      async (job: Job<EmailJobData>) => {
-        return this.processJob(job);
+      async (job: Job<EmailJobData>, token) => {
+        return this.processJob(job, token);
       },
       {
         connection: this.connection,
@@ -72,7 +72,7 @@ export class EmailWorker {
   /**
    * Main idempotent job processor
    */
-  private static async processJob(job: Job<EmailJobData>): Promise<any> {
+  private static async processJob(job: Job<EmailJobData>, token?: string): Promise<any> {
     const {
       scheduledEmailId,
       campaignId,
@@ -123,11 +123,8 @@ export class EmailWorker {
         `[Email Worker] Hourly limit reached for sender ${effectiveSenderId}. Rescheduling job ${job.id} for ${Math.round(retryDelay / 1000)}s later.`
       );
 
-      // Reschedule durable job into the next available hour window
-      await enqueueEmailJob(job.data, retryDelay);
-
-      // Keep record in 'scheduled' state
-      return { status: 'rescheduled', retryAfterMs: retryDelay };
+      await job.moveToDelayed(Date.now() + retryDelay, token);
+      throw new DelayedError();
     }
 
     // 3. Update state to 'processing'

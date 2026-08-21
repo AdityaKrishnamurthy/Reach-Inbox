@@ -1,25 +1,33 @@
 // Redis-backed, per-sender rate limiting shared by all worker processes.
-// Enforces both a rolling hourly send cap (atomic INCR-based counter per
-// UTC hour) and a minimum delay between consecutive sends (atomic Lua-script
-// slot reservation), so concurrent workers never race each other into
-// exceeding either limit.
+// One Lua script reserves both the quota for the UTC hour and the minimum
+// spacing between sends, including when several workers share a sender.
 
 import { redis } from '../config/redis';
 
-// Atomically reserves the next allowed send slot: KEYS[1]=lastSendKey,
-// ARGV[1]=now(ms), ARGV[2]=delayMs, ARGV[3]=ttlSeconds. Returns the reserved
-// slot timestamp (ms). The caller must wait until that timestamp before sending.
 const RESERVE_SLOT_SCRIPT = `
-local lastReserved = tonumber(redis.call('GET', KEYS[1]))
+local count = tonumber(redis.call('GET', KEYS[1])) or 0
+local lastReserved = tonumber(redis.call('GET', KEYS[2]))
 local now = tonumber(ARGV[1])
 local delayMs = tonumber(ARGV[2])
+local limit = tonumber(ARGV[3])
+local endOfHour = tonumber(ARGV[4])
 local nextSlot = now
 if lastReserved and (lastReserved + delayMs) > now then
   nextSlot = lastReserved + delayMs
 end
-redis.call('SET', KEYS[1], nextSlot, 'EX', ARGV[3])
-return nextSlot
+if count >= limit or nextSlot >= endOfHour then
+  return {count, 0}
+end
+redis.call('SET', KEYS[1], count + 1, 'EX', 7200)
+redis.call('SET', KEYS[2], nextSlot, 'EX', 86400)
+return {count + 1, nextSlot}
 `;
+
+const rateLimiter = redis as typeof redis & {
+  reserveSendSlot(hourlyKey: string, lastSendKey: string, now: number, delayMs: number,
+    limit: number, endOfHour: number): Promise<[number, number]>;
+};
+rateLimiter.defineCommand('reserveSendSlot', { numberOfKeys: 2, lua: RESERVE_SLOT_SCRIPT });
 
 export interface SendSlotResult {
   allowed: boolean;
@@ -32,8 +40,7 @@ export class RateLimitService {
   /**
    * Generates the Redis key for the hourly window of a sender
    */
-  private static getHourlyKey(senderId: string): string {
-    const now = new Date();
+  private static getHourlyKey(senderId: string, now = new Date()): string {
     const year = now.getUTCFullYear();
     const month = String(now.getUTCMonth() + 1).padStart(2, '0');
     const day = String(now.getUTCDate()).padStart(2, '0');
@@ -49,23 +56,6 @@ export class RateLimitService {
   }
 
   /**
-   * Calculates milliseconds until the start of the next hour
-   */
-  private static getMsUntilNextHour(): number {
-    const now = new Date();
-    const nextHour = new Date(Date.UTC(
-      now.getUTCFullYear(),
-      now.getUTCMonth(),
-      now.getUTCDate(),
-      now.getUTCHours() + 1,
-      0,
-      2, // 2 second buffer into the next hour
-      0
-    ));
-    return Math.max(1000, nextHour.getTime() - now.getTime());
-  }
-
-  /**
    * Atomically acquires a send slot for a sender, checking both hourly limits and delay spacing
    */
   static async acquireSendSlot(
@@ -73,45 +63,23 @@ export class RateLimitService {
     hourlyLimit: number,
     delayMs: number
   ): Promise<SendSlotResult> {
-    const hourlyKey = this.getHourlyKey(senderId);
-    const lastSendKey = this.getLastSendKey(senderId);
-
-    // 1. Check & increment hourly limit atomically
-    const count = await redis.incr(hourlyKey);
-    if (count === 1) {
-      // Set 2-hour expiration on the new hour key
-      await redis.expire(hourlyKey, 7200);
-    }
-
-    if (count > hourlyLimit) {
-      // Quota exceeded: roll back counter and calculate retry delay
-      await redis.decr(hourlyKey);
-      const retryAfterMs = this.getMsUntilNextHour();
+    const now = Date.now();
+    const hourMs = 3_600_000;
+    const endOfHour = (Math.floor(now / hourMs) + 1) * hourMs;
+    const [count, nextSlot] = await rateLimiter.reserveSendSlot(
+      this.getHourlyKey(senderId, new Date(now)), this.getLastSendKey(senderId),
+      now, delayMs, hourlyLimit, endOfHour,
+    );
+    if (nextSlot === 0) {
       return {
         allowed: false,
-        retryAfterMs,
+        retryAfterMs: Math.max(1000, endOfHour + 2000 - Date.now()),
         reason: 'HOURLY_LIMIT_REACHED',
-        currentHourCount: count - 1,
+        currentHourCount: count,
       };
     }
 
-    // 2. Atomically reserve the next available send slot for minimum delay spacing.
-    // A plain GET -> sleep -> SET is not atomic: concurrent workers for the same
-    // sender could all read the same lastSendKey before any of them writes an
-    // updated value, and all fire at once. This Lua script reserves a forward-only
-    // slot (now, or lastReservedSlot + delayMs, whichever is later) in one round
-    // trip, so concurrent callers serialize correctly instead of racing.
-    const now = Date.now();
-    const nextSlot = (await redis.eval(
-      RESERVE_SLOT_SCRIPT,
-      1,
-      lastSendKey,
-      now,
-      delayMs,
-      86400
-    )) as number;
-
-    const waitMs = Math.max(0, nextSlot - now);
+    const waitMs = Math.max(0, nextSlot - Date.now());
     if (waitMs > 0) {
       await new Promise((resolve) => setTimeout(resolve, waitMs));
     }

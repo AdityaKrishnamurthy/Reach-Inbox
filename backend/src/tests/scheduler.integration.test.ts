@@ -185,4 +185,66 @@ describe.skipIf(!integrationEnabled)('scheduler integration', () => {
     expect(response.status).toBe(400);
     expect(await response.text()).toMatch(message);
   });
+
+  it.each([[5, 8], [6, 20]])('enforces a quota of %i across %i queued sends', async (limit, total) => {
+    const { query } = await import('../db');
+    const { emailQueue } = await import('../queue/email.queue');
+    const { SmtpService } = await import('../services/smtp.service');
+    const { config } = await import('../config/env');
+    const { startEmailWorker, stopEmailWorker } = await import('../worker/email.worker');
+    const { rows: [sender] } = await query(`
+      INSERT INTO senders (display_name, email, smtp_host, smtp_port, smtp_user, smtp_pass)
+      SELECT 'Rate test', $1, smtp_host, smtp_port, smtp_user, smtp_pass
+      FROM senders WHERE is_default RETURNING id
+    `, [`rate-${total}@example.test`]);
+    const smtp = vi.spyOn(SmtpService, 'sendEmail').mockResolvedValue({
+      messageId: 'test', previewUrl: null, response: '250 Accepted',
+    });
+    const previousConcurrency = config.worker.concurrency;
+    config.worker.concurrency = 20;
+    try {
+      const response = await schedule({
+        senderId: sender.id, delayMs: 1, hourlyLimit: limit,
+        recipients: Array.from({ length: total }, (_, index) => `rate-${index}@example.test`),
+      });
+      expect(response.status).toBe(201);
+      const { campaignId } = await response.json();
+      startEmailWorker();
+      await vi.waitFor(async () => {
+        const rows = await scheduledRows(campaignId);
+        expect(rows.filter((row) => row.status === 'sent')).toHaveLength(limit);
+        const queued = rows.filter((row) => row.status === 'scheduled');
+        expect(queued).toHaveLength(total - limit);
+        for (const row of queued) {
+          const job = (await emailQueue.getJob(row.id))!;
+          expect(await job.getState()).toBe('delayed');
+          expect(job.delay).toBeGreaterThan(1000);
+        }
+      }, { timeout: 5000 });
+      expect(smtp).toHaveBeenCalledTimes(limit);
+      expect((await emailQueue.getFailed()).filter((job) => job.data.campaignId === campaignId)).toHaveLength(0);
+    } finally {
+      await stopEmailWorker();
+      smtp.mockRestore();
+      config.worker.concurrency = previousConcurrency;
+    }
+  });
+
+  it('atomically reserves quota and spacing across parallel Redis Lua calls', async () => {
+    const { RateLimitService } = await import('../services/rate-limit.service');
+    const { redis } = await import('../config/redis');
+    const { randomUUID } = await import('node:crypto');
+    const senderId = randomUUID();
+    const start = Date.now();
+    const results = await Promise.all(Array.from({ length: 20 }, () =>
+      RateLimitService.acquireSendSlot(senderId, 6, 20),
+    ));
+    expect(results.filter((result) => result.allowed).map((result) => result.currentHourCount).sort())
+      .toEqual([1, 2, 3, 4, 5, 6]);
+    expect(results.filter((result) => result.reason === 'HOURLY_LIMIT_REACHED')).toHaveLength(14);
+    const usage = await RateLimitService.getUsage(senderId);
+    expect(usage.currentHourCount).toBe(6);
+    expect(usage.lastSendAt).toBeGreaterThanOrEqual(start + 100);
+    expect(await redis.info('commandstats')).toMatch(/cmdstat_evalsha:calls=[1-9]/);
+  });
 });
