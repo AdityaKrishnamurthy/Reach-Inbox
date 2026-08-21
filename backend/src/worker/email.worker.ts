@@ -16,6 +16,7 @@ import { RateLimitService } from '../services/rate-limit.service';
 
 export class EmailWorker {
   private static workerInstance: Worker<EmailJobData> | null = null;
+  private static connection: ReturnType<typeof createRedisConnection> | null = null;
 
   static startWorker(): Worker<EmailJobData> {
     if (this.workerInstance) {
@@ -24,13 +25,14 @@ export class EmailWorker {
 
     console.log(`[Email Worker] Starting worker with concurrency: ${config.worker.concurrency}...`);
 
+    this.connection = createRedisConnection();
     this.workerInstance = new Worker<EmailJobData>(
       EMAIL_QUEUE_NAME,
       async (job: Job<EmailJobData>) => {
         return this.processJob(job);
       },
       {
-        connection: createRedisConnection(),
+        connection: this.connection,
         concurrency: config.worker.concurrency,
         limiter: {
           max: 100,
@@ -57,8 +59,13 @@ export class EmailWorker {
   static async stopWorker(): Promise<void> {
     if (this.workerInstance) {
       console.log('[Email Worker] Stopping worker...');
-      await this.workerInstance.close();
-      this.workerInstance = null;
+      try {
+        await this.workerInstance.close();
+      } finally {
+        this.connection?.disconnect();
+        this.connection = null;
+        this.workerInstance = null;
+      }
     }
   }
 

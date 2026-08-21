@@ -2,10 +2,13 @@ import { once } from 'node:events';
 import { type AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { integrationEnabled, startInfrastructure } from './infra';
+import type { ScheduledEmail } from '../types/db';
 
 describe.skipIf(!integrationEnabled)('scheduler integration', () => {
   const cleanup: Array<() => Promise<unknown>> = [];
   let baseUrl: string;
+  let cookie: string;
+  let userId: string;
 
   beforeAll(async () => {
     await startInfrastructure(cleanup);
@@ -21,6 +24,12 @@ describe.skipIf(!integrationEnabled)('scheduler integration', () => {
     });
     const { runMigrations } = await import('../db/migrate');
     await runMigrations();
+    const { AuthService } = await import('../services/auth.service');
+    const user = await AuthService.upsertGoogleUser({
+      sub: 'scheduler-test-user', name: 'Test User', email: 'scheduler@example.test',
+    });
+    userId = user.id;
+    cookie = `reachinbox_token=${AuthService.generateSessionToken(user)}`;
     const { createApp } = await import('../app');
     const server = createApp().listen(0, '127.0.0.1');
     await once(server, 'listening');
@@ -47,5 +56,133 @@ describe.skipIf(!integrationEnabled)('scheduler integration', () => {
     const response = await fetch(`${baseUrl}/api/health`);
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ db: 'connected', redis: 'connected' });
+  });
+
+  const schedule = (overrides: Record<string, unknown> = {}) => fetch(`${baseUrl}/api/schedules`, {
+    method: 'POST',
+    headers: { cookie, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      recipients: ['one@example.test', 'two@example.test'],
+      subject: 'Integration test',
+      body: '<p>Scheduled test message</p>',
+      ...overrides,
+    }),
+  });
+
+  async function scheduledRows(campaignId: string) {
+    const { query } = await import('../db');
+    return (await query<ScheduledEmail>(
+      'SELECT * FROM scheduled_emails WHERE campaign_id = $1 ORDER BY scheduled_at, recipient_email',
+      [campaignId],
+    )).rows;
+  }
+
+  it('persists a campaign and adds one delayed job per recipient', async () => {
+    const { randomUUID } = await import('node:crypto');
+    const { emailQueue } = await import('../queue/email.queue');
+    const { query } = await import('../db');
+    const startAt = new Date(Date.now() + 60_000);
+    const requestId = randomUUID();
+    const response = await schedule({ startAt, delayMs: 1000, requestId });
+    expect(response.status).toBe(201);
+    const { campaignId, scheduledCount } = await response.json();
+    expect(scheduledCount).toBe(2);
+    expect((await query('SELECT user_id FROM campaigns WHERE id = $1', [campaignId])).rows)
+      .toEqual([{ user_id: userId }]);
+    const rows = await scheduledRows(campaignId);
+    expect(rows.map((row) => row.recipient_email)).toEqual(['one@example.test', 'two@example.test']);
+    for (const [index, row] of rows.entries()) {
+      const job = await emailQueue.getJob(row.id);
+      expect(row.bull_job_id).toBe(row.id);
+      expect(row.scheduled_at.getTime()).toBe(startAt.getTime() + index * 1000);
+      expect(await job?.getState()).toBe('delayed');
+      expect(job!.timestamp + job!.delay).toBeCloseTo(row.scheduled_at.getTime(), -2);
+    }
+    const retry = await schedule({ startAt, delayMs: 1000, requestId });
+    expect(await retry.json()).toMatchObject({ campaignId, scheduledCount: 2 });
+  });
+
+  it('recovers missing Redis jobs and preserves campaign limits', async () => {
+    const { emailQueue } = await import('../queue/email.queue');
+    const { ScheduleService } = await import('../services/schedule.service');
+    const response = await schedule({ startAt: new Date(Date.now() + 60_000), delayMs: 300, hourlyLimit: 4 });
+    expect(response.status).toBe(201);
+    const rows = await scheduledRows((await response.json()).campaignId);
+    for (const row of rows) await (await emailQueue.getJob(row.id))!.remove();
+    expect(await ScheduleService.reconcileOrphanedJobs()).toBe(rows.length);
+    for (const row of rows) {
+      const job = await emailQueue.getJob(row.id);
+      expect(job?.data).toMatchObject({ scheduledEmailId: row.id, delayMs: 300, hourlyLimit: 4 });
+    }
+    expect(await ScheduleService.reconcileOrphanedJobs()).toBe(0);
+  });
+
+  it('sends only once when the same email job is processed twice', async () => {
+    const { emailQueue, enqueueEmailJob } = await import('../queue/email.queue');
+    const { SmtpService } = await import('../services/smtp.service');
+    const { startEmailWorker, stopEmailWorker } = await import('../worker/email.worker');
+    const smtp = vi.spyOn(SmtpService, 'sendEmail').mockResolvedValue({
+      messageId: 'test', previewUrl: null, response: '250 Accepted',
+    });
+    try {
+      const response = await schedule({ recipients: ['duplicate@example.test'], delayMs: 1 });
+      const { campaignId } = await response.json();
+      const [row] = await scheduledRows(campaignId);
+      const job = (await emailQueue.getJob(row.id))!;
+      startEmailWorker();
+      await vi.waitFor(async () => expect(await job.getState()).toBe('completed'));
+      await job.remove();
+      const duplicate = await enqueueEmailJob(job.data, 0);
+      await vi.waitFor(async () => expect(await duplicate.getState()).toBe('completed'));
+      expect(smtp).toHaveBeenCalledTimes(1);
+      expect(await scheduledRows(campaignId)).toMatchObject([{ status: 'sent', attempts: 1 }]);
+    } finally {
+      await stopEmailWorker();
+      smtp.mockRestore();
+    }
+  });
+
+  it('requires a valid session cookie on a protected route', async () => {
+    const me = `${baseUrl}/api/auth/me`;
+    expect((await fetch(me)).status).toBe(401);
+    expect((await fetch(me, { headers: { cookie: 'reachinbox_token=invalid' } })).status).toBe(401);
+    expect(await (await fetch(me, { headers: { cookie } })).json()).toMatchObject({ user: { id: userId } });
+  });
+
+  it('upserts a Google account and issues a session cookie', async () => {
+    const request = globalThis.fetch;
+    let name = 'OAuth Test';
+    const google = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      if (input === 'https://oauth2.googleapis.com/token') return Response.json({ access_token: 'test-token' });
+      if (input === 'https://www.googleapis.com/oauth2/v3/userinfo') {
+        return Response.json({ sub: 'oauth-test', name, email: 'oauth@example.test' });
+      }
+      throw new Error('Unexpected OAuth request');
+    });
+    try {
+      const callback = `${baseUrl}/api/auth/google/callback?code=test-code`;
+      const first = await request(callback, { redirect: 'manual' });
+      expect(first.status).toBe(302);
+      expect(first.headers.get('location')).toMatch(/\/dashboard$/);
+      expect(first.headers.get('set-cookie')).toMatch(/^reachinbox_token=.*HttpOnly/i);
+      name = 'Updated OAuth Test';
+      expect((await request(callback, { redirect: 'manual' })).status).toBe(302);
+      const { query } = await import('../db');
+      expect((await query("SELECT name FROM users WHERE google_subject = 'oauth-test'")).rows)
+        .toEqual([{ name }]);
+      expect(google).toHaveBeenCalledTimes(4);
+    } finally {
+      google.mockRestore();
+    }
+  });
+
+  it.each([
+    [{ recipients: 'Email,Name\ninvalid,Test' }, /no valid recipient/i],
+    [{ startAt: '2000-01-01T00:00:00Z' }, /valid future date/i],
+    [{ delayMs: 0 }, /greater than zero/i],
+  ])('rejects invalid schedule values %#', async (overrides, message) => {
+    const response = await schedule(overrides);
+    expect(response.status).toBe(400);
+    expect(await response.text()).toMatch(message);
   });
 });

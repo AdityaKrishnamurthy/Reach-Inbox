@@ -41,8 +41,11 @@ const createScheduleSchema = z.object({
     }),
   subject: z.string().min(1, 'Subject is required').max(500),
   body: z.string().min(1, 'Body is required'),
-  startAt: z.string().optional(),
-  delayMs: z.number().int().min(0).max(3600000).optional(),
+  startAt: z.string().refine(
+    (value) => Date.parse(value) > Date.now(),
+    'Start time must be a valid future date.',
+  ).optional(),
+  delayMs: z.number().int().min(1, 'Delay must be greater than zero.').max(3600000).optional(),
   hourlyLimit: z.number().int().min(1).max(10000).optional(),
   requestId: z.string().uuid().optional().nullable(),
 });

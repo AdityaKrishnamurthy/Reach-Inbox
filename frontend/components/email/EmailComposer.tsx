@@ -313,8 +313,8 @@ export const EmailComposer: React.FC = () => {
       setErrorMessage('Please enter email body content.');
       return;
     }
-    if (delaySeconds < 0 || delaySeconds > MAX_DELAY_SECONDS) {
-      setErrorMessage(`Delay between emails must be between 0 and ${MAX_DELAY_SECONDS} seconds.`);
+    if (delaySeconds < 1 || delaySeconds > MAX_DELAY_SECONDS) {
+      setErrorMessage(`Delay between emails must be between 1 and ${MAX_DELAY_SECONDS} seconds.`);
       return;
     }
     if (hourlyLimit < 1 || hourlyLimit > MAX_HOURLY_LIMIT) {
@@ -329,8 +329,8 @@ export const EmailComposer: React.FC = () => {
         recipients,
         subject: subject.trim(),
         body: bodyHtml,
-        startAt: new Date(Math.max(scheduledDate.getTime(), Date.now())).toISOString(),
-        delayMs: Math.max(0, delaySeconds * 1000),
+        startAt: scheduledDate.getTime() > Date.now() ? scheduledDate.toISOString() : undefined,
+        delayMs: delaySeconds * 1000,
         hourlyLimit: Math.max(1, hourlyLimit),
         requestId: requestIdRef.current,
       };
@@ -528,7 +528,7 @@ export const EmailComposer: React.FC = () => {
             <div className="flex items-center gap-1">
               <input
                 type="number"
-                min="0"
+                min="1"
                 max={MAX_DELAY_SECONDS}
                 value={delaySeconds}
                 onChange={(e) =>

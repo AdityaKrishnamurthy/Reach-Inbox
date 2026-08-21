@@ -10,7 +10,7 @@ import { query, withTransaction } from '../db';
 import { redis } from '../config/redis';
 import { Campaign, ScheduledEmail, Sender, EmailJobData } from '../types/db';
 import { RecipientParser } from '../utils/recipient.parser';
-import { enqueueEmailJob } from '../queue/email.queue';
+import { emailQueue, enqueueEmailJob } from '../queue/email.queue';
 import { config } from '../config/env';
 
 const IDEMPOTENCY_RESULT_TTL_SECONDS = 24 * 60 * 60;
@@ -279,19 +279,18 @@ export class ScheduleService {
    */
   static async reconcileOrphanedJobs(): Promise<number> {
     const orphanedRes = await query<
-      ScheduledEmail & { user_id: string; sender_id: string | null; subject: string; body: string }
+      ScheduledEmail & Pick<Campaign, 'user_id' | 'sender_id' | 'subject' | 'body' | 'delay_ms' | 'hourly_limit'>
     >(
-      `SELECT se.*, c.user_id, c.sender_id, c.subject, c.body
+      `SELECT se.*, c.user_id, c.sender_id, c.subject, c.body, c.delay_ms, c.hourly_limit
        FROM scheduled_emails se
        JOIN campaigns c ON se.campaign_id = c.id
-       WHERE se.status IN ('scheduled', 'processing') AND se.bull_job_id IS NULL`
+       WHERE NOT se.is_deleted
+         AND (se.status = 'scheduled' OR (se.status = 'processing' AND se.bull_job_id IS NULL))`
     );
 
     if (orphanedRes.rows.length === 0) {
       return 0;
     }
-
-    console.log(`[Reconciliation] Found ${orphanedRes.rows.length} orphaned scheduled_emails row(s). Re-enqueuing...`);
 
     let reconciled = 0;
     for (const record of orphanedRes.rows) {
@@ -307,12 +306,13 @@ export class ScheduleService {
         subject: record.subject,
         body: record.body,
         scheduledAt: record.scheduled_at.toISOString(),
-        delayMs: config.worker.defaultDelayMs,
-        hourlyLimit: config.worker.defaultHourlyLimit,
+        delayMs: record.delay_ms,
+        hourlyLimit: record.hourly_limit,
         idempotencyKey: record.idempotency_key,
       };
 
       try {
+        if (record.bull_job_id && await emailQueue.getJob(record.bull_job_id)) continue;
         const bullJob = await enqueueEmailJob(jobData, delay, record.id);
         await query('UPDATE scheduled_emails SET bull_job_id = $1, status = $2 WHERE id = $3', [
           bullJob.id || record.id,
