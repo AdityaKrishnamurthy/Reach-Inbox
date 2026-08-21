@@ -5,7 +5,10 @@
 
 import { startEmailWorker } from './email.worker';
 import { exitOnSignals } from '../lifecycle';
+import { config } from '../config/env';
+import { startWorkerMetrics } from '../metrics';
 
 console.log('[Standalone Worker] Starting email worker...');
 startEmailWorker();
-exitOnSignals('Standalone Worker');
+const server = config.worker.metricsPort > 0 ? startWorkerMetrics(config.worker.metricsPort) : undefined;
+exitOnSignals('Standalone Worker', server);

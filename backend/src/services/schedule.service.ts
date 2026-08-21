@@ -12,6 +12,7 @@ import { Campaign, ScheduledEmail, Sender, EmailJobData } from '../types/db';
 import { RecipientParser } from '../utils/recipient.parser';
 import { emailQueue, enqueueEmailJob } from '../queue/email.queue';
 import { config } from '../config/env';
+import { emailsScheduled } from '../metrics';
 
 const IDEMPOTENCY_RESULT_TTL_SECONDS = 24 * 60 * 60;
 const IDEMPOTENCY_IN_PROGRESS_TTL_SECONDS = 120;
@@ -211,6 +212,7 @@ export class ScheduleService {
 
       return { campaign: newCampaign, emailRecords: createdEmails };
     });
+    emailsScheduled.inc(emailRecords.length);
 
     // 4. Enqueue BullMQ delayed jobs. Rows whose enqueue fails here stay durably
     // persisted with bull_job_id = NULL and are picked up by reconcileOrphanedJobs()

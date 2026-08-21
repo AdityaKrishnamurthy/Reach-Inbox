@@ -52,10 +52,17 @@ describe.skipIf(!integrationEnabled)('scheduler integration', () => {
     if (errors.length) throw new AggregateError(errors, 'Integration cleanup failed');
   }, 30_000);
 
-  it('reports that the database and Redis are connected', async () => {
+  it('reports that the database and Redis are connected and exposes queue metrics', async () => {
     const response = await fetch(`${baseUrl}/api/health`);
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ db: 'connected', redis: 'connected' });
+    const scrape = await fetch(`${baseUrl}/metrics`);
+    expect(scrape.status).toBe(200);
+    expect(scrape.headers.get('content-type')).toContain('text/plain');
+    const report = await scrape.text();
+    expect(report).toContain('reach_queue_depth{state="delayed"} 0');
+    expect(report).toContain('reach_emails_scheduled_total 0');
+    expect(report).toContain('reach_smtp_send_duration_seconds_count 0');
   });
 
   const schedule = (overrides: Record<string, unknown> = {}) => fetch(`${baseUrl}/api/schedules`, {

@@ -13,6 +13,7 @@ import { query } from '../db';
 import { EmailJobData, ScheduledEmail, Sender } from '../types/db';
 import { SmtpService } from '../services/smtp.service';
 import { RateLimitService } from '../services/rate-limit.service';
+import { emailsFailed, emailsSent, rateLimitDeferrals, smtpLatency } from '../metrics';
 
 /**
  * SMTP 5xx replies and envelope errors (for example an invalid address) will
@@ -133,6 +134,7 @@ export class EmailWorker {
       );
 
       await job.moveToDelayed(Date.now() + retryDelay, token);
+      rateLimitDeferrals.inc();
       throw new DelayedError();
     }
 
@@ -156,12 +158,13 @@ export class EmailWorker {
 
     // 5. Send email via SMTP
     try {
+      const stopTimer = smtpLatency.startTimer();
       const sendResult = await SmtpService.sendEmail({
         sender,
         to: recipientEmail,
         subject,
         html: body,
-      });
+      }).finally(() => stopTimer());
 
       // 6. Update state to 'sent'
       await query(
@@ -174,6 +177,7 @@ export class EmailWorker {
          WHERE id = $2`,
         [sendResult.previewUrl, scheduledEmailId]
       );
+      emailsSent.inc();
 
       // Check if campaign is now completed
       await this.checkAndUpdateCampaignCompletion(campaignId);
@@ -188,6 +192,7 @@ export class EmailWorker {
 
       const permanent = isPermanentSendError(sendError);
       const retriesLeft = job.attemptsMade + 1 < (job.opts.attempts ?? 1);
+      const terminal = permanent || !retriesLeft;
       const reason = sendError.message || 'SMTP sending failed';
 
       // A retryable error goes back to 'scheduled' with the last error kept;
@@ -198,8 +203,9 @@ export class EmailWorker {
              failure_reason = $2,
              updated_at = NOW()
          WHERE id = $3`,
-        [!permanent && retriesLeft ? 'scheduled' : 'failed', reason, scheduledEmailId]
+        [terminal ? 'failed' : 'scheduled', reason, scheduledEmailId]
       );
+      if (terminal) emailsFailed.inc();
 
       await this.checkAndUpdateCampaignCompletion(campaignId);
 

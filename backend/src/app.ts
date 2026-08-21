@@ -9,6 +9,7 @@ import cookieParser from 'cookie-parser';
 import { config } from './config/env';
 import { checkDbConnection } from './db';
 import { redis } from './config/redis';
+import { metrics } from './metrics';
 
 import authRoutes from './routes/auth.routes';
 import scheduleRoutes from './routes/schedule.routes';
@@ -17,6 +18,15 @@ import senderRoutes from './routes/sender.routes';
 
 export const createApp = (): Express => {
   const app = express();
+
+  app.get('/metrics', async (_req, res) => {
+    try {
+      const report = await metrics(true);
+      res.set('Content-Type', report.contentType).send(report.body);
+    } catch {
+      res.sendStatus(503);
+    }
+  });
 
   // Middleware
   app.use(cors({
