@@ -247,4 +247,64 @@ describe.skipIf(!integrationEnabled)('scheduler integration', () => {
     expect(usage.lastSendAt).toBeGreaterThanOrEqual(start + 100);
     expect(await redis.info('commandstats')).toMatch(/cmdstat_evalsha:calls=[1-9]/);
   });
+
+  it('keeps email views and the queue in sync when a user archives or trashes a recipient', async () => {
+    const { emailQueue } = await import('../queue/email.queue');
+    const response = await schedule({
+      recipients: ['lifecycle@example.test'], startAt: new Date(Date.now() + 60_000),
+    });
+    const [row] = await scheduledRows((await response.json()).campaignId);
+    const emails = (suffix: string, method = 'GET', body?: unknown) =>
+      fetch(`${baseUrl}/api/emails/${suffix}`, {
+        method, headers: { cookie, 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+      });
+    expect(await (await emails('scheduled?search=lifecycle&status=scheduled&sort=asc')).json())
+      .toMatchObject({ data: [{ id: row.id }] });
+    expect((await emails('sent?search=lifecycle&status=sent&sort=desc')).status).toBe(200);
+    expect((await emails('counts')).status).toBe(200);
+    expect((await emails(row.id)).status).toBe(200);
+    expect(await (await emails('by-ids', 'POST', { ids: [row.id] })).json())
+      .toMatchObject({ data: [{ id: row.id }] });
+    expect((await emails(`${row.id}/archive`, 'PATCH')).ok).toBe(true);
+    expect(await (await emails('archived?search=lifecycle&sort=asc')).json())
+      .toMatchObject({ data: [{ id: row.id }] });
+    expect((await emails(`${row.id}/unarchive`, 'PATCH')).ok).toBe(true);
+    expect((await emails(row.id, 'DELETE')).ok).toBe(true);
+    expect(await emailQueue.getJob(row.id)).toBeUndefined();
+    expect(await (await emails('trash?search=lifecycle&sort=desc')).json())
+      .toMatchObject({ data: [{ id: row.id }] });
+    expect((await emails(`${row.id}/restore`, 'PATCH')).ok).toBe(true);
+    expect(await scheduledRows(row.campaign_id)).toMatchObject([{ status: 'cancelled', is_deleted: false }]);
+    expect((await emails(row.id, 'DELETE')).ok).toBe(true);
+    expect((await emails(`${row.id}/permanent`, 'DELETE')).ok).toBe(true);
+    expect((await emails(row.id)).status).toBe(404);
+  });
+
+  it('records a rejected SMTP delivery as failed', async () => {
+    const { emailQueue } = await import('../queue/email.queue');
+    const { SmtpService } = await import('../services/smtp.service');
+    const { startEmailWorker, stopEmailWorker } = await import('../worker/email.worker');
+    const { default: nodemailer } = await import('nodemailer');
+    const sendMail = vi.fn().mockRejectedValue(new Error('Mailbox rejected'));
+    const transport = vi.spyOn(SmtpService, 'getTransporter').mockResolvedValue({
+      transporter: { sendMail } as unknown as ReturnType<typeof nodemailer.createTransport>,
+      fromAddress: 'sender@example.test',
+    });
+    try {
+      const response = await schedule({ recipients: ['reject@example.test'], delayMs: 1 });
+      const [row] = await scheduledRows((await response.json()).campaignId);
+      startEmailWorker();
+      await vi.waitFor(async () => {
+        expect(await scheduledRows(row.campaign_id)).toMatchObject([
+          { status: 'failed', attempts: 1, failure_reason: 'Mailbox rejected' },
+        ]);
+        expect(await (await emailQueue.getJob(row.id))?.getState()).toBe('delayed');
+      });
+      expect(sendMail).toHaveBeenCalledOnce();
+      await (await emailQueue.getJob(row.id))?.remove();
+    } finally {
+      await stopEmailWorker();
+      transport.mockRestore();
+    }
+  });
 });
