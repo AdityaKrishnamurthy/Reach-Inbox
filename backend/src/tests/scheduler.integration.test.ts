@@ -306,13 +306,13 @@ describe.skipIf(!integrationEnabled)('scheduler integration', () => {
 
   it('keeps a transient SMTP error scheduled for a backoff retry', async () => {
     const { emailQueue } = await import('../queue/email.queue');
-    const sendMail = vi.fn().mockRejectedValue(new Error('Connection reset'));
+    const sendMail = vi.fn().mockRejectedValue(new Error('ETIMEDOUT'));
     await withMockedTransport(sendMail, async () => {
       const response = await schedule({ recipients: ['transient@example.test'], delayMs: 1 });
       const [row] = await scheduledRows((await response.json()).campaignId);
       await vi.waitFor(async () => {
         expect(await scheduledRows(row.campaign_id)).toMatchObject([
-          { status: 'scheduled', attempts: 1, failure_reason: 'Connection reset' },
+          { status: 'scheduled', attempts: 1, failure_reason: 'ETIMEDOUT' },
         ]);
         const job = await emailQueue.getJob(row.id);
         expect(await job?.getState()).toBe('delayed');

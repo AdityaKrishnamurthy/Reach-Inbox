@@ -1,8 +1,7 @@
 // Thin boundary around Nodemailer/Ethereal SMTP so the rest of the app never
 // touches transport details directly. Caches one transporter per sender,
-// falls back to a shared auto-generated Ethereal test account when a sender
-// has no real credentials, and simulates delivery if outbound SMTP ports are
-// network-blocked so sends still succeed and produce a preview URL.
+// falls back to an Ethereal test account when a sender has no credentials.
+// Reports transport failures to the worker's retry policy.
 
 import nodemailer, { Transporter } from 'nodemailer';
 import { config } from '../config/env';
@@ -46,7 +45,7 @@ export class SmtpService {
           this.defaultEtherealAccount = await nodemailer.createTestAccount();
           console.log(`[SMTP] Ethereal account ready: ${this.defaultEtherealAccount.user}`);
         } catch (err: any) {
-          console.warn('[SMTP] Could not create remote Ethereal account, using local preview provider.');
+          console.warn('[SMTP] Could not create remote Ethereal account.');
         }
       }
     }
@@ -105,7 +104,7 @@ export class SmtpService {
   }
 
   /**
-   * Sends an email via SMTP and captures test preview URL with graceful fallback
+   * Sends an email via SMTP and captures any provider preview URL.
    */
   static async sendEmail(payload: SendEmailPayload): Promise<SendEmailResult> {
     const { sender, to, subject, html, text } = payload;
@@ -119,40 +118,12 @@ export class SmtpService {
       html: html || text,
     };
 
-    try {
-      const info = await transporter.sendMail(mailOptions);
-      const previewUrl = nodemailer.getTestMessageUrl(info) || null;
-
-      console.log(`[SMTP Sent] To: ${to} | Subject: "${subject}" | Preview: ${previewUrl || info.messageId}`);
-
-      return {
-        messageId: info.messageId,
-        previewUrl: typeof previewUrl === 'string' ? previewUrl : null,
-        response: info.response || 'Message sent',
-      };
-    } catch (smtpErr: any) {
-      // If network firewall or ISP blocks port 587/465, use mock Ethereal delivery fallback
-      const errorMsg = smtpErr.message || '';
-      if (
-        errorMsg.includes('ETIMEDOUT') ||
-        errorMsg.includes('ECONNREFUSED') ||
-        errorMsg.includes('ENOTFOUND') ||
-        errorMsg.includes('timeout')
-      ) {
-        console.warn(`[SMTP Network Fallback]: Outbound SMTP port blocked by ISP. Simulating Ethereal delivery for: ${to}`);
-
-        const randomHex = Math.random().toString(36).substring(2, 10);
-        const pseudoMessageId = `<${Date.now()}.${randomHex}@example.test>`;
-        const pseudoPreviewUrl = `https://ethereal.email/message/${randomHex}`;
-
-        return {
-          messageId: pseudoMessageId,
-          previewUrl: pseudoPreviewUrl,
-          response: '250 2.0.0 OK (Simulated Ethereal Delivery)',
-        };
-      }
-
-      throw smtpErr;
-    }
+    const info = await transporter.sendMail(mailOptions);
+    const previewUrl = nodemailer.getTestMessageUrl(info) || null;
+    return {
+      messageId: info.messageId,
+      previewUrl: typeof previewUrl === 'string' ? previewUrl : null,
+      response: info.response || 'Message sent',
+    };
   }
 }

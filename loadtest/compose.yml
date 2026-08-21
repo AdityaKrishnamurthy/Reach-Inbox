@@ -1,0 +1,35 @@
+services:
+  postgres:
+    container_name: !reset null
+    ports: !override
+      - "127.0.0.1:55432:5432"
+  redis:
+    container_name: !reset null
+    ports: !reset []
+  api:
+    env_file: !reset []
+    ports: !override
+      - "127.0.0.1:55000:5000"
+    environment: &test-environment
+      SESSION_SECRET: reach-local-loadtest-only
+      SMTP_HOST: mailpit
+      SMTP_PORT: 1025
+      SMTP_USER: test-sender
+      SMTP_PASS: test-sender
+      SMTP_FROM_EMAIL: sender@example.test
+      WORKER_CONCURRENCY: 5
+      WORKER_METRICS_PORT: 9090
+    depends_on:
+      mailpit:
+        condition: service_started
+  worker:
+    env_file: !reset []
+    environment: *test-environment
+  mailpit:
+    image: axllent/mailpit:v1.27.4
+    environment:
+      MP_SMTP_AUTH_ACCEPT_ANY: "true"
+      MP_SMTP_AUTH_ALLOW_INSECURE: "true"
+      MP_MAX_MESSAGES: 20000
+    ports:
+      - "127.0.0.1:58025:8025"

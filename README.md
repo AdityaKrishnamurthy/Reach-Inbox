@@ -17,7 +17,7 @@ Use Node.js 24 and Docker Compose, or provide PostgreSQL 16 and Redis 7 separate
 
 Fresh local databases are called `email_scheduler`. For an existing Compose volume using the previous `reachinbox` database, keep `POSTGRES_DB=reachinbox` and point `DATABASE_URL` to that database. PostgreSQL does not rename or recreate a database when these defaults change on an existing volume. A deployed service selects its database through `DATABASE_URL`.
 
-The default mail transport is Ethereal SMTP. Use only test recipients in this setup. The service stores a preview URL when Ethereal returns one. When a sandbox connection cannot be established, the app can simulate a delivery for local exploration. A simulated delivery is evidence of the application flow only.
+The default mail transport is Ethereal SMTP. Use only test recipients in this setup. The service stores a preview URL when Ethereal returns one. For a local SMTP inbox with no account setup, use the Mailpit stack in the benchmark guide.
 
 Set `RUN_INTEGRATION_TESTS=1` and run `npm test --workspace=backend -- --coverage` to start temporary PostgreSQL 16 and Redis 7 containers. For native services, also set `TEST_POSTGRES_URL` and `TEST_REDIS_URL` to disposable instances on `127.0.0.1` and create a fresh database named `reach_test`.
 
@@ -88,3 +88,15 @@ npm test
 ```
 
 [Architecture notes and interview questions](docs/notes/009-architecture.md)
+
+## Performance
+
+| Local benchmark | Result |
+| --- | ---: |
+| Schedule 100 recipients | 11.622255851407363 requests/s |
+| Scheduling latency, p95 | 437.070005 ms |
+| Deliver 600 messages with four workers | 113.56059205193202 emails/s |
+
+[Benchmark setup, one- and two-worker results, and metrics](docs/perf.md) · [Delivery reliability notes](docs/notes/011-reliability.md)
+
+The restart test delivered all 240 recipients after SIGTERM and after a hard kill. The SMTP sink observed one duplicate in the hard-kill run.
