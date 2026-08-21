@@ -18,6 +18,7 @@ export const config = {
   frontendUrl: process.env.FRONTEND_URL || 'http://localhost:3000',
   databaseUrl: process.env.DATABASE_URL || 'postgresql://postgres:postgres@localhost:5432/email_scheduler',
   redisUrl: process.env.REDIS_URL || 'redis://localhost:6379',
+  shutdownTimeoutMs: parseInt(process.env.SHUTDOWN_TIMEOUT_MS || '30000', 10),
   sessionSecret: process.env.SESSION_SECRET || 'local_session_secret_change_before_production_32chars',
   google: {
     clientId: process.env.GOOGLE_CLIENT_ID || '',

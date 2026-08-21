@@ -1,11 +1,12 @@
 // Backend process entry point. Runs database migrations, starts the HTTP
 // server and the BullMQ email worker, reconciles any scheduled email rows
 // that were persisted but never got enqueued (e.g. after a crash), and
-// handles graceful shutdown on SIGTERM/SIGINT.
+// shuts down gracefully on SIGTERM/SIGINT (see lifecycle.ts).
 
 import { createApp } from './app';
 import { config } from './config/env';
-import { startEmailWorker, stopEmailWorker } from './worker/email.worker';
+import { startEmailWorker } from './worker/email.worker';
+import { exitOnSignals } from './lifecycle';
 import { runMigrations } from './db/migrate';
 import { ScheduleService } from './services/schedule.service';
 
@@ -29,17 +30,7 @@ const startServer = async () => {
       });
     });
 
-    const gracefulShutdown = async () => {
-      console.log('Shutting down gracefully...');
-      await stopEmailWorker();
-      server.close(() => {
-        console.log('HTTP server closed.');
-        process.exit(0);
-      });
-    };
-
-    process.on('SIGTERM', gracefulShutdown);
-    process.on('SIGINT', gracefulShutdown);
+    exitOnSignals('API', server);
   } catch (err: any) {
     console.error('[Fatal Server Startup Error]:', err);
     process.exit(1);
