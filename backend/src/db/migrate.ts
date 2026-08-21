@@ -45,7 +45,7 @@ export const runMigrations = async (): Promise<void> => {
 };
 
 // If run directly from CLI
-if (require.main === module) {
+if (typeof require !== 'undefined' && require.main === module) {
   runMigrations()
     .then(() => {
       console.log('[Migration] Done.');

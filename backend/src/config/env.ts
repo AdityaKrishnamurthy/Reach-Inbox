@@ -7,8 +7,10 @@ import dotenv from 'dotenv';
 import path from 'path';
 
 // Load root or local .env
-dotenv.config({ path: path.resolve(__dirname, '../../../.env') });
-dotenv.config();
+if (process.env.NODE_ENV !== 'test') {
+  dotenv.config({ path: path.resolve(__dirname, '../../../.env') });
+  dotenv.config();
+}
 
 export const config = {
   port: parseInt(process.env.PORT || '5000', 10),
