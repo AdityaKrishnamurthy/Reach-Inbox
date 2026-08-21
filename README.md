@@ -1,5 +1,7 @@
 # Reach-Inbox
 
+[![CI](https://github.com/AdityaKrishnamurthy/Reach-Inbox/actions/workflows/ci.yml/badge.svg)](https://github.com/AdityaKrishnamurthy/Reach-Inbox/actions/workflows/ci.yml)
+
 Reach-Inbox lets you schedule email batches and follow each recipient's state from the dashboard. PostgreSQL stores the schedule, and BullMQ delivers each job when it is due. The backend reconciles pending rows at startup, so a restart between saving and enqueueing does not silently drop the schedule. The dashboard supports recipient uploads, sender selection, per-sender pacing, and Google sign-in.
 
 [Watch the scheduling and restart walkthrough](https://youtu.be/WUhHIoa0FJI)
@@ -16,6 +18,8 @@ Use Node.js 24 and Docker Compose, or provide PostgreSQL 16 and Redis 7 separate
 Fresh local databases are called `email_scheduler`. For an existing Compose volume using the previous `reachinbox` database, keep `POSTGRES_DB=reachinbox` and point `DATABASE_URL` to that database. PostgreSQL does not rename or recreate a database when these defaults change on an existing volume. A deployed service selects its database through `DATABASE_URL`.
 
 The default mail transport is Ethereal SMTP. Use only test recipients in this setup. The service stores a preview URL when Ethereal returns one. When a sandbox connection cannot be established, the app can simulate a delivery for local exploration. A simulated delivery is evidence of the application flow only.
+
+Set `RUN_INTEGRATION_TESTS=1` and run `npm test --workspace=backend -- --coverage` to start temporary PostgreSQL 16 and Redis 7 containers. For native services, also set `TEST_POSTGRES_URL` and `TEST_REDIS_URL` to disposable instances on `127.0.0.1` and create a fresh database named `reach_test`.
 
 ## Architecture
 
