@@ -14,9 +14,9 @@ export const config = {
   port: parseInt(process.env.PORT || '5000', 10),
   nodeEnv: process.env.NODE_ENV || 'development',
   frontendUrl: process.env.FRONTEND_URL || 'http://localhost:3000',
-  databaseUrl: process.env.DATABASE_URL || 'postgresql://postgres:postgres@localhost:5432/reachinbox',
+  databaseUrl: process.env.DATABASE_URL || 'postgresql://postgres:postgres@localhost:5432/email_scheduler',
   redisUrl: process.env.REDIS_URL || 'redis://localhost:6379',
-  sessionSecret: process.env.SESSION_SECRET || 'reachinbox_dev_session_secret_change_in_production_32chars',
+  sessionSecret: process.env.SESSION_SECRET || 'local_session_secret_change_before_production_32chars',
   google: {
     clientId: process.env.GOOGLE_CLIENT_ID || '',
     clientSecret: process.env.GOOGLE_CLIENT_SECRET || '',
@@ -32,7 +32,7 @@ export const config = {
     port: parseInt(process.env.SMTP_PORT || '587', 10),
     user: process.env.SMTP_USER || '',
     pass: process.env.SMTP_PASS || '',
-    fromName: process.env.SMTP_FROM_NAME || 'ReachInbox Demo',
-    fromEmail: process.env.SMTP_FROM_EMAIL || 'demo@reachinbox.test',
+    fromName: process.env.SMTP_FROM_NAME || 'Scheduler Demo',
+    fromEmail: process.env.SMTP_FROM_EMAIL || 'demo@example.test',
   }
 };

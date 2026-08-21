@@ -95,7 +95,7 @@ export class EmailService {
         se.ethereal_preview_url AS "etherealPreviewUrl",
         se.attempts,
         COALESCE(s.display_name, 'Default Sender') AS "senderName",
-        COALESCE(s.email, 'sender@reachinbox.test') AS "senderEmail",
+        COALESCE(s.email, 'sender@example.test') AS "senderEmail",
         se.created_at AS "createdAt"
       FROM scheduled_emails se
       JOIN campaigns c ON se.campaign_id = c.id
@@ -169,7 +169,7 @@ export class EmailService {
         se.ethereal_preview_url AS "etherealPreviewUrl",
         se.attempts,
         COALESCE(s.display_name, 'Default Sender') AS "senderName",
-        COALESCE(s.email, 'sender@reachinbox.test') AS "senderEmail",
+        COALESCE(s.email, 'sender@example.test') AS "senderEmail",
         se.created_at AS "createdAt"
       FROM scheduled_emails se
       JOIN campaigns c ON se.campaign_id = c.id
@@ -230,7 +230,7 @@ export class EmailService {
         se.ethereal_preview_url AS "etherealPreviewUrl",
         se.attempts,
         COALESCE(s.display_name, 'Default Sender') AS "senderName",
-        COALESCE(s.email, 'sender@reachinbox.test') AS "senderEmail",
+        COALESCE(s.email, 'sender@example.test') AS "senderEmail",
         se.created_at AS "createdAt"
       FROM scheduled_emails se
       JOIN campaigns c ON se.campaign_id = c.id
@@ -286,7 +286,7 @@ export class EmailService {
         se.ethereal_preview_url AS "etherealPreviewUrl",
         se.attempts,
         COALESCE(s.display_name, 'Default Sender') AS "senderName",
-        COALESCE(s.email, 'sender@reachinbox.test') AS "senderEmail",
+        COALESCE(s.email, 'sender@example.test') AS "senderEmail",
         se.created_at AS "createdAt"
       FROM scheduled_emails se
       JOIN campaigns c ON se.campaign_id = c.id
@@ -327,7 +327,7 @@ export class EmailService {
         c.delay_ms AS "delayMs",
         c.hourly_limit AS "hourlyLimit",
         COALESCE(s.display_name, 'Default Sender') AS "senderName",
-        COALESCE(s.email, 'sender@reachinbox.test') AS "senderEmail",
+        COALESCE(s.email, 'sender@example.test') AS "senderEmail",
         se.created_at AS "createdAt",
         se.updated_at AS "updatedAt"
       FROM scheduled_emails se
@@ -486,7 +486,7 @@ export class EmailService {
         se.ethereal_preview_url AS "etherealPreviewUrl",
         se.attempts,
         COALESCE(s.display_name, 'Default Sender') AS "senderName",
-        COALESCE(s.email, 'sender@reachinbox.test') AS "senderEmail",
+        COALESCE(s.email, 'sender@example.test') AS "senderEmail",
         se.created_at AS "createdAt"
       FROM scheduled_emails se
       JOIN campaigns c ON se.campaign_id = c.id

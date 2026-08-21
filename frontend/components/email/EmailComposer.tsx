@@ -373,7 +373,7 @@ export const EmailComposer: React.FC = () => {
 
   return (
     <div className="max-w-5xl mx-auto py-6 px-8 flex flex-col h-full bg-white">
-      {/* Top Header Bar (Figma Match) */}
+      {/* Composer header */}
       <div className="flex items-center justify-between pb-4 border-b border-gray-200">
         <div className="flex items-center gap-3">
           <button
@@ -521,7 +521,7 @@ export const EmailComposer: React.FC = () => {
           />
         </div>
 
-        {/* Scheduling Constraints Row (Figma Match: Delay between 2 emails & Hourly Limit) */}
+        {/* Sender pacing and hourly limits */}
         <div className="flex flex-wrap items-center gap-6 py-2 px-1 text-xs text-gray-600 bg-gray-50/70 rounded-lg border border-gray-100">
           <div className="flex items-center gap-2">
             <span className="font-medium text-gray-700">Delay between 2 emails:</span>

@@ -111,7 +111,7 @@ export const Sidebar: React.FC = () => {
                   {user?.name || 'My Account'}
                 </div>
                 <div className="text-xs text-gray-500 truncate">
-                  {user?.email || 'user@reachinbox.test'}
+                  {user?.email || 'user@example.test'}
                 </div>
               </div>
             </div>
@@ -139,7 +139,7 @@ export const Sidebar: React.FC = () => {
           )}
         </div>
 
-        {/* Compose Button (Figma Match: Outlined Green Pill) */}
+        {/* Compose button */}
         <div>
           <Link
             href="/dashboard/compose"

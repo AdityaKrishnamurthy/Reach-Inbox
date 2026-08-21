@@ -142,7 +142,7 @@ export class SmtpService {
         console.warn(`[SMTP Network Fallback]: Outbound SMTP port blocked by ISP. Simulating Ethereal delivery for: ${to}`);
 
         const randomHex = Math.random().toString(36).substring(2, 10);
-        const pseudoMessageId = `<${Date.now()}.${randomHex}@reachinbox.test>`;
+        const pseudoMessageId = `<${Date.now()}.${randomHex}@example.test>`;
         const pseudoPreviewUrl = `https://ethereal.email/message/${randomHex}`;
 
         return {

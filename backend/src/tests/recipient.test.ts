@@ -36,13 +36,13 @@ export function runRecipientTests(): { name: string; passed: boolean; error?: st
   });
 
   test('Extracts emails from bracketed names and skips CSV headers', () => {
-    const input = 'Email,Name\n"John Doe <john@reachinbox.test>"\n"Jane Doe <jane@reachinbox.test>"';
+    const input = 'Email,Name\n"John Doe <john@example.test>"\n"Jane Doe <jane@example.test>"';
     const parsed = RecipientParser.parse(input);
     if (parsed.validEmails.length !== 2) {
       throw new Error(`Expected 2 emails, got ${parsed.validEmails.length}`);
     }
-    if (!parsed.validEmails.includes('john@reachinbox.test')) throw new Error('Missing john');
-    if (!parsed.validEmails.includes('jane@reachinbox.test')) throw new Error('Missing jane');
+    if (!parsed.validEmails.includes('john@example.test')) throw new Error('Missing john');
+    if (!parsed.validEmails.includes('jane@example.test')) throw new Error('Missing jane');
   });
 
   test('Rejects invalid email formats and logs invalid entries', () => {

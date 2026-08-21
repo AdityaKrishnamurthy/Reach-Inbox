@@ -164,7 +164,7 @@ export const EmailDetail: React.FC<EmailDetailProps> = ({ email }) => {
 
   return (
     <div className="max-w-5xl mx-auto py-6 px-8 space-y-6 select-none">
-      {/* Top Action Bar (Figma Match 9419) */}
+      {/* Message actions */}
       <div className="flex items-center justify-between pb-4 border-b border-gray-200 gap-4">
         <div className="flex items-center gap-3 min-w-0 flex-1">
           <button

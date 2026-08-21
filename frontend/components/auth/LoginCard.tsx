@@ -1,7 +1,7 @@
 'use client';
 
 // Login page card. Renders the real Google OAuth button plus a non-functional
-// email/password form that only exists to match the Figma visual design; the
+// email/password form that is informational; the
 // form shows a notice telling the user to use Google login instead of
 // actually authenticating.
 
@@ -20,7 +20,7 @@ export const LoginCard: React.FC<LoginCardProps> = ({ errorMessage }) => {
   const handleEmailSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setInfoNotice(
-      'Notice: Direct email login is a Figma mockup element. Please use "Login with Google" above for real OAuth authentication.'
+      'Use "Login with Google" to sign in.'
     );
   };
 
@@ -61,7 +61,7 @@ export const LoginCard: React.FC<LoginCardProps> = ({ errorMessage }) => {
         </span>
       </div>
 
-      {/* Email Password Form (Figma Visual Match) */}
+      {/* Email and password fields */}
       <form onSubmit={handleEmailSubmit} className="space-y-4">
         <div>
           <input
