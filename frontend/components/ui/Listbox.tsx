@@ -66,7 +66,7 @@ export const Listbox: React.FC<ListboxProps> = ({
   useEffect(() => {
     if (!open) return;
     const el = listRef.current?.querySelector<HTMLElement>(`[data-index="${active}"]`);
-    el?.scrollIntoView({ block: 'nearest' });
+    el?.scrollIntoView?.({ block: 'nearest' });
   }, [active, open]);
 
   const pick = (index: number) => {
