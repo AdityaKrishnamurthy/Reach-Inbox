@@ -149,6 +149,89 @@ describe.skipIf(!integrationEnabled)('scheduler integration', () => {
     }
   });
 
+  it('does not resend an email whose worker died during the SMTP send', async () => {
+    const { emailQueue, enqueueEmailJob } = await import('../queue/email.queue');
+    const { SmtpService } = await import('../services/smtp.service');
+    const { query } = await import('../db');
+    const { startEmailWorker, stopEmailWorker, UNCERTAIN_DELIVERY_REASON } = await import('../worker/email.worker');
+    const smtp = vi.spyOn(SmtpService, 'sendEmail').mockResolvedValue({
+      messageId: 'test', previewUrl: null, response: '250 Accepted',
+    });
+    try {
+      const response = await schedule({
+        recipients: ['interrupted@example.test'], startAt: new Date(Date.now() + 60_000), delayMs: 1,
+      });
+      const { campaignId } = await response.json();
+      const [row] = await scheduledRows(campaignId);
+      const job = (await emailQueue.getJob(row.id))!;
+      const data = job.data;
+      await job.remove();
+      // State left behind by a worker killed between the SMTP call and the DB update.
+      await query(
+        "UPDATE scheduled_emails SET status = 'processing', attempts = 1, send_started_at = NOW() WHERE id = $1",
+        [row.id],
+      );
+      const redelivered = await enqueueEmailJob(data, 0);
+      startEmailWorker();
+      await vi.waitFor(async () => expect(await redelivered.getState()).toBe('completed'));
+      expect(smtp).not.toHaveBeenCalled();
+      expect(await scheduledRows(campaignId)).toMatchObject([
+        { status: 'failed', failure_reason: UNCERTAIN_DELIVERY_REASON },
+      ]);
+      expect((await query('SELECT status FROM campaigns WHERE id = $1', [campaignId])).rows)
+        .toEqual([{ status: 'completed' }]);
+    } finally {
+      await stopEmailWorker();
+      smtp.mockRestore();
+    }
+  });
+
+  it('gives each added sender its own inbox and rejects duplicate sender emails', async () => {
+    const nodemailer = (await import('nodemailer')).default;
+    const { config } = await import('../config/env');
+    const { query } = await import('../db');
+    const previousHost = config.smtp.host;
+    config.smtp.host = 'smtp.ethereal.email';
+    let n = 0;
+    const create = vi.spyOn(nodemailer, 'createTestAccount').mockImplementation(async () => {
+      n += 1;
+      return {
+        user: `inbox-${n}@ethereal.email`, pass: `pass-${n}`,
+        smtp: { host: 'smtp.ethereal.email', port: 587, secure: false },
+        imap: { host: 'imap.ethereal.email', port: 993, secure: true },
+        pop3: { host: 'pop3.ethereal.email', port: 995, secure: true },
+        web: 'https://ethereal.email',
+      } as any;
+    });
+    const addSender = (body: Record<string, unknown>) => fetch(`${baseUrl}/api/senders`, {
+      method: 'POST', headers: { cookie, 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    });
+    try {
+      const sales = await addSender({ displayName: 'Sales', email: 'Sales@Example.test' });
+      const support = await addSender({ displayName: 'Support', email: 'support@example.test' });
+      expect(sales.status).toBe(201);
+      expect(support.status).toBe(201);
+      expect((await sales.json()).sender).toMatchObject({ email: 'sales@example.test', own_inbox: true });
+      const stored = (await query(
+        "SELECT email, smtp_user FROM senders WHERE email IN ('sales@example.test', 'support@example.test') ORDER BY email",
+      )).rows;
+      expect(stored).toEqual([
+        { email: 'sales@example.test', smtp_user: 'inbox-1@ethereal.email' },
+        { email: 'support@example.test', smtp_user: 'inbox-2@ethereal.email' },
+      ]);
+      expect((await addSender({ displayName: 'Again', email: 'sales@example.test' })).status).toBe(409);
+      expect((await addSender({ displayName: 'Half', email: 'half@example.test', smtpUser: 'only-user' })).status)
+        .toBe(400);
+      const list = await (await fetch(`${baseUrl}/api/senders`, { headers: { cookie } })).json();
+      const listed = list.senders.filter((s: any) => s.email.endsWith('@example.test') && s.own_inbox);
+      expect(listed.map((s: any) => s.email)).toEqual(expect.arrayContaining(['sales@example.test', 'support@example.test']));
+      expect(JSON.stringify(list)).not.toContain('pass-1');
+    } finally {
+      config.smtp.host = previousHost;
+      create.mockRestore();
+    }
+  });
+
   it('requires a valid session cookie on a protected route', async () => {
     const me = `${baseUrl}/api/auth/me`;
     expect((await fetch(me)).status).toBe(401);

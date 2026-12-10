@@ -1,6 +1,9 @@
 // BullMQ consumer that actually sends each scheduled email. Each job is
 // processed idempotently by re-checking the DB row's status before sending
-// (so a retried or duplicated job never double-sends), respects the
+// (so a retried or duplicated job never double-sends). send_started_at is
+// stamped just before the SMTP call: if a worker dies mid-send and BullMQ
+// hands the stalled job to another worker, the row is marked "delivery
+// uncertain" instead of being sent again (at-most-once). It also respects the
 // sender's rate limit/delay by rescheduling into the next hour window when
 // the hourly cap is hit, and updates both the email row and its parent
 // campaign's status after each send attempt.
@@ -24,6 +27,9 @@ export const isPermanentSendError = (err: any): boolean => {
   return (code >= 500 && code < 600) || err?.code === 'EENVELOPE';
 };
 
+export const UNCERTAIN_DELIVERY_REASON =
+  'Delivery uncertain: the worker stopped during the SMTP send. Not retried, to avoid a duplicate email.';
+
 export class EmailWorker {
   private static workerInstance: Worker<EmailJobData> | null = null;
   private static connection: ReturnType<typeof createRedisConnection> | null = null;
@@ -44,6 +50,7 @@ export class EmailWorker {
       {
         connection: this.connection,
         concurrency: config.worker.concurrency,
+        drainDelay: config.worker.drainDelaySeconds,
         limiter: {
           max: 100,
           duration: 1000,
@@ -96,7 +103,7 @@ export class EmailWorker {
 
     // 1. Idempotency Check: Verify database state
     const dbEmailRes = await query<ScheduledEmail>(
-      'SELECT id, status, attempts, is_deleted FROM scheduled_emails WHERE id = $1',
+      'SELECT id, status, attempts, is_deleted, send_started_at FROM scheduled_emails WHERE id = $1',
       [scheduledEmailId]
     );
 
@@ -121,6 +128,24 @@ export class EmailWorker {
         await query(`UPDATE scheduled_emails SET status = 'cancelled' WHERE id = $1`, [scheduledEmailId]);
       }
       return { status: 'skipped', reason: 'deleted' };
+    }
+
+    // A previous attempt reached the SMTP call but never recorded the result:
+    // the worker crashed mid-send. The message may already be delivered, so
+    // flag it for review instead of risking a duplicate.
+    if (emailRecord.status === 'processing' && emailRecord.send_started_at) {
+      console.warn(`[Email Worker] Job ${job.id} was interrupted mid-send. Marking delivery uncertain.`);
+      await query(
+        `UPDATE scheduled_emails
+         SET status = 'failed',
+             failure_reason = $1,
+             updated_at = NOW()
+         WHERE id = $2`,
+        [UNCERTAIN_DELIVERY_REASON, scheduledEmailId]
+      );
+      emailsFailed.inc();
+      await this.checkAndUpdateCampaignCompletion(campaignId);
+      return { status: 'skipped', reason: 'delivery_uncertain' };
     }
 
     // 2. Distributed Rate Limiting & Inter-Email Delay
@@ -157,6 +182,7 @@ export class EmailWorker {
     }
 
     // 5. Send email via SMTP
+    await query('UPDATE scheduled_emails SET send_started_at = NOW() WHERE id = $1', [scheduledEmailId]);
     try {
       const stopTimer = smtpLatency.startTimer();
       const sendResult = await SmtpService.sendEmail({
@@ -164,6 +190,7 @@ export class EmailWorker {
         to: recipientEmail,
         subject,
         html: body,
+        messageId: `<${scheduledEmailId}@reach-inbox>`,
       }).finally(() => stopTimer());
 
       // 6. Update state to 'sent'
@@ -201,6 +228,7 @@ export class EmailWorker {
         `UPDATE scheduled_emails
          SET status = $1,
              failure_reason = $2,
+             send_started_at = NULL,
              updated_at = NOW()
          WHERE id = $3`,
         [terminal ? 'failed' : 'scheduled', reason, scheduledEmailId]

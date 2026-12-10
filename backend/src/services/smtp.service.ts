@@ -13,6 +13,8 @@ export interface SendEmailPayload {
   subject: string;
   html?: string;
   text?: string;
+  /** Stable Message-ID so receiving servers can drop a duplicate delivery. */
+  messageId?: string;
 }
 
 export interface SendEmailResult {
@@ -71,8 +73,8 @@ export class SmtpService {
     let user = sender?.smtp_user || config.smtp.user;
     let pass = sender?.smtp_pass || config.smtp.pass;
     let secure = sender?.smtp_secure || false;
-    let fromEmail = sender?.email || config.smtp.fromEmail;
-    let fromName = sender?.display_name || config.smtp.fromName;
+    const fromEmail = sender?.email || config.smtp.fromEmail;
+    const fromName = sender?.display_name || config.smtp.fromName;
 
     // If credentials are dummy/empty, generate or use Ethereal test account
     if (!user || !pass || pass === 'demopass') {
@@ -83,7 +85,8 @@ export class SmtpService {
         user = ethereal.user;
         pass = ethereal.pass;
         secure = ethereal.smtp.secure;
-        fromEmail = user;
+        // Keep the sender's own From address so each sender stays distinct
+        // in the inbox, even on the shared fallback account.
       }
     }
 
@@ -107,7 +110,7 @@ export class SmtpService {
    * Sends an email via SMTP and captures any provider preview URL.
    */
   static async sendEmail(payload: SendEmailPayload): Promise<SendEmailResult> {
-    const { sender, to, subject, html, text } = payload;
+    const { sender, to, subject, html, text, messageId } = payload;
     const { transporter, fromAddress } = await this.getTransporter(sender);
 
     const mailOptions = {
@@ -116,6 +119,7 @@ export class SmtpService {
       subject,
       text: text || html?.replace(/<[^>]*>?/gm, '') || '',
       html: html || text,
+      ...(messageId ? { messageId } : {}),
     };
 
     const info = await transporter.sendMail(mailOptions);

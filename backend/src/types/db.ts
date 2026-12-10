@@ -58,6 +58,7 @@ export interface ScheduledEmail {
   is_deleted: boolean;
   created_at: Date;
   updated_at: Date;
+  send_started_at?: Date | null;
 }
 
 export interface EmailJobData {

@@ -96,6 +96,7 @@ CREATE TABLE IF NOT EXISTS scheduled_emails (
 ALTER TABLE scheduled_emails ADD COLUMN IF NOT EXISTS bull_job_id VARCHAR(255);
 ALTER TABLE scheduled_emails ADD COLUMN IF NOT EXISTS is_archived BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE scheduled_emails ADD COLUMN IF NOT EXISTS is_deleted BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE scheduled_emails ADD COLUMN IF NOT EXISTS send_started_at TIMESTAMPTZ;
 
 DROP TRIGGER IF EXISTS trg_scheduled_emails_updated_at ON scheduled_emails;
 CREATE TRIGGER trg_scheduled_emails_updated_at
