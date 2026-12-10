@@ -1,9 +1,9 @@
 'use client';
 
 // Modal form for creating a new sender identity used when composing/
-// scheduling campaigns. Posts to /api/senders; SMTP credentials are optional
-// since senders can share the default Ethereal test inbox while still
-// tracking their own independent rate-limit and delay counters.
+// scheduling campaigns. Posts to /api/senders. SMTP credentials are optional:
+// without them the backend creates a separate Ethereal inbox for the sender.
+// Every sender keeps its own rate-limit and delay counters.
 
 import React, { useState } from 'react';
 import { X, Plus } from 'lucide-react';
@@ -53,6 +53,10 @@ export const AddSenderModal: React.FC<AddSenderModalProps> = ({ isOpen, onClose,
 
     if (!displayName.trim() || !email.trim()) {
       setError('Display name and email are required.');
+      return;
+    }
+    if (Boolean(smtpUser.trim()) !== Boolean(smtpPass.trim())) {
+      setError('Enter both the Ethereal SMTP user and password, or leave both blank.');
       return;
     }
 
@@ -126,7 +130,7 @@ export const AddSenderModal: React.FC<AddSenderModalProps> = ({ isOpen, onClose,
             onClick={() => setShowAdvanced(!showAdvanced)}
             className="text-xs text-gray-500 hover:text-gray-700 transition-colors"
           >
-            {showAdvanced ? 'Hide' : 'Use a real Ethereal test account (optional)'}
+            {showAdvanced ? 'Hide' : 'Use an existing Ethereal account (optional)'}
           </button>
 
           {showAdvanced && (
@@ -152,8 +156,8 @@ export const AddSenderModal: React.FC<AddSenderModalProps> = ({ isOpen, onClose,
                 />
               </div>
               <p className="text-[11px] text-gray-400">
-                Left blank, this sender shares the same auto-generated Ethereal test inbox as your other senders -
-                it still gets its own independent rate limit and delay counters.
+                Left blank, a new Ethereal inbox is created for this sender automatically. Each sender has its
+                own rate limit and delay counters.
               </p>
             </div>
           )}

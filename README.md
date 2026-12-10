@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/AdityaKrishnamurthy/Reach-Inbox/actions/workflows/ci.yml/badge.svg)](https://github.com/AdityaKrishnamurthy/Reach-Inbox/actions/workflows/ci.yml)
 
-Reach-Inbox lets you schedule email batches and follow each recipient's state from the dashboard. PostgreSQL stores the schedule, and BullMQ delivers each job when it is due. The backend reconciles pending rows at startup, so a restart between saving and enqueueing does not silently drop the schedule. The dashboard supports recipient uploads, sender selection, per-sender pacing, and Google sign-in.
+Reach-Inbox lets you schedule email batches and follow each recipient's state from the dashboard. PostgreSQL stores the schedule, and BullMQ delivers each job when it is due. The backend reconciles pending rows at startup, so a restart between saving and enqueueing does not silently drop the schedule. The dashboard supports recipient uploads, multiple senders (each new sender gets its own Ethereal test inbox), per-sender pacing, and Google sign-in.
 
 [Watch the scheduling and restart walkthrough](https://youtu.be/WUhHIoa0FJI)
 
@@ -72,7 +72,7 @@ sequenceDiagram
 
 - **Delayed jobs.** Each recipient gets a job with a calculated due time. The delay lives in the queue and does not require an application cron loop.
 - **PostgreSQL as the source of truth.** A campaign and its recipients are committed together before enqueueing. At startup, reconciliation looks for pending rows that need an active queue job.
-- **Idempotency at two boundaries.** A client request key protects campaign creation. A stable row ID deduplicates queue jobs, and a worker skips rows already marked sent. An SMTP accept followed by a database failure still leaves an ambiguous delivery outcome.
+- **Idempotency at two boundaries.** A client request key protects campaign creation. A stable row ID deduplicates queue jobs, and a worker skips rows already marked sent. The worker stamps `send_started_at` just before the SMTP call; if it dies mid-send and BullMQ redelivers the stalled job, the row is marked *delivery uncertain* instead of being sent again. That makes delivery at-most-once across a crash: no duplicates, with the rare uncertain row visible for manual review. Each message also carries a stable Message-ID.
 - **Atomic quotas.** Redis Lua checks and reserves sender limits together. Worker concurrency can exceed one while the quota and minimum gap remain sender-specific.
 - **Separate or combined worker.** By default the API process also runs the worker, which suits a single free-tier host. Set `RUN_WORKER_IN_API=false` and start `npm run worker --workspace=backend` (or `npm run start:worker` after a build) to scale sending on its own. `docker compose --profile app up -d --build` runs the API with two workers; add `--scale worker=4` for more. PostgreSQL, Redis, and SMTP still have independent failure modes. Ethereal provides sandbox previews.
 
