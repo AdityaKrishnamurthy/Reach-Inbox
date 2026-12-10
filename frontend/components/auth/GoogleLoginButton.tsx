@@ -29,10 +29,10 @@ export const GoogleLoginButton: React.FC<GoogleLoginButtonProps> = ({
       type="button"
       onClick={handleGoogleClick}
       disabled={disabled}
-      className="w-full flex items-center justify-center gap-3 py-2.5 px-4 bg-[#E8F5E9] hover:bg-[#DCFCE7] active:bg-[#BBF7D0] text-[#166534] font-medium text-sm rounded border border-[#BBF7D0] transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+      className="w-full flex items-center justify-center gap-3 py-2.5 px-4 bg-white hover:bg-gray-50 active:bg-gray-100 text-gray-800 font-medium text-sm rounded-lg border border-gray-300 shadow-sm transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 disabled:opacity-50 disabled:cursor-not-allowed"
     >
       {/* Google "G" SVG Icon */}
-      <svg className="w-4 h-4" viewBox="0 0 24 24">
+      <svg className="w-4 h-4" viewBox="0 0 24 24" aria-hidden="true">
         <path
           fill="#4285F4"
           d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"
@@ -50,7 +50,7 @@ export const GoogleLoginButton: React.FC<GoogleLoginButtonProps> = ({
           d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.33 0 3.26 2.64 1.25 6.58l4.03 3.15c.95-2.83 3.6-4.98 6.72-4.98z"
         />
       </svg>
-      <span>Login with Google</span>
+      <span>Continue with Google</span>
     </button>
   );
 };

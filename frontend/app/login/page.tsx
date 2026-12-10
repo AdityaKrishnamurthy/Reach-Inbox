@@ -25,7 +25,7 @@ function LoginContent() {
       <LoginCard errorMessage={error} />
 
       <div className="mt-8 text-center text-xs text-gray-400">
-        Reach-Inbox Cold Email Infrastructure &bull; Secure Google Authentication
+        Scheduled sending with per-sender rate limits
       </div>
     </div>
   );
@@ -33,7 +33,7 @@ function LoginContent() {
 
 export default function LoginPage() {
   return (
-    <main className="min-h-screen bg-white flex flex-col items-center justify-center p-4">
+    <main className="min-h-screen bg-gray-50 flex flex-col items-center justify-center p-4">
       <Suspense fallback={<div className="text-gray-400 text-sm">Loading login...</div>}>
         <LoginContent />
       </Suspense>
