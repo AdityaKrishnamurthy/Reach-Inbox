@@ -76,8 +76,18 @@ export class SmtpService {
     const fromEmail = sender?.email || config.smtp.fromEmail;
     const fromName = sender?.display_name || config.smtp.fromName;
 
-    // If credentials are dummy/empty, generate or use Ethereal test account
+    // A sender without real credentials uses the app's default transport.
+    // Only when that transport is Ethereal do we need a generated test account;
+    // another host (for example local Mailpit) is used exactly as configured.
     if (!user || !pass || pass === 'demopass') {
+      host = config.smtp.host;
+      port = config.smtp.port;
+      user = config.smtp.user;
+      pass = config.smtp.pass;
+      secure = port === 465;
+    }
+
+    if (host === 'smtp.ethereal.email' && (!user || !pass)) {
       const ethereal = await this.getDefaultEtherealAccount();
       if (ethereal) {
         host = ethereal.smtp.host;
