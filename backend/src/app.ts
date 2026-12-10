@@ -44,6 +44,12 @@ export const createApp = (): Express => {
   app.use('/api/senders', senderRoutes);
 
   // Health check endpoint with fast timeouts
+  // Uptime-monitor target: answers without touching Postgres or Redis, so
+  // keep-awake pings don't keep the free database compute running.
+  app.get('/api/ping', (_req: Request, res: Response) => {
+    res.json({ status: 'ok' });
+  });
+
   app.get('/api/health', async (req: Request, res: Response) => {
     let dbStatus = 'disconnected';
     let redisStatus = 'disconnected';
