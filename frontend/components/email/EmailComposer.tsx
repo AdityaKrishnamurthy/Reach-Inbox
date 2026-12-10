@@ -21,6 +21,7 @@ import { RecipientChips } from './RecipientChips';
 import { RecipientUploader } from './RecipientUploader';
 import { RichTextToolbar } from './RichTextToolbar';
 import { SendLaterPopover } from './SendLaterPopover';
+import { Listbox } from '@/components/ui/Listbox';
 import { AddSenderModal } from './AddSenderModal';
 import { fetchApi, ApiError } from '@/lib/api';
 
@@ -84,12 +85,12 @@ export const EmailComposer: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const handleSenderChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    if (e.target.value === ADD_SENDER_OPTION) {
+  const handleSenderChange = (value: string) => {
+    if (value === ADD_SENDER_OPTION) {
       setIsAddSenderOpen(true);
       return;
     }
-    setSelectedSenderId(e.target.value);
+    setSelectedSenderId(value);
   };
 
   const handleSenderCreated = (sender: SenderOption) => {
@@ -372,19 +373,20 @@ export const EmailComposer: React.FC = () => {
   const isScheduledForFuture = scheduledDate.getTime() > Date.now() + 30000;
 
   return (
-    <div className="max-w-5xl mx-auto py-6 px-8 flex flex-col h-full bg-white">
+    <div className="max-w-5xl w-full mx-auto py-4 px-4 sm:py-6 sm:px-8 flex flex-col h-full bg-white">
       {/* Composer header */}
-      <div className="flex items-center justify-between pb-4 border-b border-gray-200">
-        <div className="flex items-center gap-3">
+      <div className="flex items-center justify-between gap-3 pb-4 border-b border-gray-200">
+        <div className="flex min-w-0 items-center gap-2 sm:gap-3">
           <button
             type="button"
             onClick={handleBack}
             className="p-2 rounded-full hover:bg-gray-100 text-gray-500 hover:text-gray-900 transition-colors"
             title="Back"
+            aria-label="Back"
           >
             <ArrowLeft className="w-5 h-5" />
           </button>
-          <h1 className="text-xl font-semibold text-gray-900">Compose New Email</h1>
+          <h1 className="truncate text-lg font-semibold text-gray-900 sm:text-xl">New email</h1>
         </div>
 
         <div className="flex items-center gap-3">
@@ -398,7 +400,8 @@ export const EmailComposer: React.FC = () => {
                   ? 'bg-amber-50 text-amber-800 border-amber-300'
                   : 'text-gray-600 border-gray-200 hover:bg-gray-50'
               }`}
-              title="Schedule Send Later"
+              title="Schedule send later"
+              aria-label="Schedule send later"
             >
               <Clock className="w-4 h-4" />
               {isScheduledForFuture && (
@@ -456,22 +459,36 @@ export const EmailComposer: React.FC = () => {
       <form onSubmit={handleSubmit} className="flex-1 flex flex-col pt-4 space-y-3">
         {/* From Row */}
         <div className="flex items-center py-2 border-b border-gray-100">
-          <label className="w-20 text-xs font-medium text-gray-500 uppercase tracking-wider">
+          <label className="w-14 shrink-0 sm:w-20 text-xs font-medium text-gray-500 uppercase tracking-wider">
             From
           </label>
-          <div className="flex-1 relative">
-            <select
+          <div className="min-w-0 flex-1 relative">
+            <Listbox
+              ariaLabel="From"
               value={selectedSenderId}
               onChange={handleSenderChange}
-              className="w-full text-sm text-gray-900 bg-transparent py-1 pr-8 focus:outline-none cursor-pointer"
-            >
-              {senders.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.display_name} &lt;{s.email}&gt; {s.is_default ? '(Default)' : ''}
-                </option>
-              ))}
-              <option value={ADD_SENDER_OPTION}>+ Add new sender...</option>
-            </select>
+              className="min-w-0 flex-1"
+              buttonClassName="sm:-ml-2"
+              placeholder="Choose a sender"
+              options={[
+                ...senders.map((s) => ({
+                  value: s.id,
+                  text: `${s.display_name} <${s.email}>`,
+                  label: (
+                    <span className="flex min-w-0 items-baseline gap-1.5">
+                      <span className="truncate">{s.display_name}</span>
+                      <span className="truncate text-gray-500">&lt;{s.email}&gt;</span>
+                      {s.is_default && (
+                        <span className="shrink-0 rounded-full bg-gray-100 px-1.5 py-px text-[10px] font-medium text-gray-500">
+                          Default
+                        </span>
+                      )}
+                    </span>
+                  ),
+                })),
+                { value: ADD_SENDER_OPTION, label: '+ Add new sender', text: 'Add new sender', isAction: true },
+              ]}
+            />
           </div>
         </div>
 
@@ -489,7 +506,7 @@ export const EmailComposer: React.FC = () => {
               : 'border-gray-100'
           }`}
         >
-          <label className="w-20 pt-1.5 text-xs font-medium text-gray-500 uppercase tracking-wider">
+          <label className="w-14 shrink-0 sm:w-20 pt-1.5 text-xs font-medium text-gray-500 uppercase tracking-wider">
             To
           </label>
           <div className="flex-1 min-w-0">
@@ -509,7 +526,7 @@ export const EmailComposer: React.FC = () => {
 
         {/* Subject Row */}
         <div className="flex items-center py-2 border-b border-gray-100">
-          <label className="w-20 text-xs font-medium text-gray-500 uppercase tracking-wider">
+          <label className="w-14 shrink-0 sm:w-20 text-xs font-medium text-gray-500 uppercase tracking-wider">
             Subject
           </label>
           <input

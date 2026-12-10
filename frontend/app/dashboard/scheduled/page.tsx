@@ -35,6 +35,7 @@ export default function ScheduledEmailsPage() {
         onRefresh={handleRefresh}
         isRefreshing={isRefreshing}
         filterOptions={filters}
+        defaultSort="asc"
         onFilterChange={handleFilterChange}
         allowedStatuses={[
           { label: 'All Scheduled', value: 'all' },

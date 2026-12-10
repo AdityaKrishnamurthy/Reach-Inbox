@@ -6,6 +6,7 @@
 // chosen command up to the parent via onCommand.
 
 import React, { useState } from 'react';
+import { Listbox } from '@/components/ui/Listbox';
 import {
   Bold,
   Italic,
@@ -61,8 +62,10 @@ export const RichTextToolbar: React.FC<RichTextToolbarProps> = ({ onCommand }) =
     onCommand(ALIGN_CYCLE[nextIndex].command);
   };
 
-  const handleFontSizeChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    onCommand('fontSize', e.target.value);
+  const [fontSize, setFontSize] = useState('3');
+  const handleFontSizeChange = (value: string) => {
+    setFontSize(value);
+    onCommand('fontSize', value);
   };
 
   return (
@@ -90,19 +93,15 @@ export const RichTextToolbar: React.FC<RichTextToolbarProps> = ({ onCommand }) =
       {/* Font Size */}
       <div className="flex items-center gap-1 pr-1">
         <Type className="w-3.5 h-3.5 text-gray-400" />
-        <select
-          onMouseDown={(e) => e.stopPropagation()}
+        <Listbox
+          size="sm"
+          preserveFocus
+          ariaLabel="Font size"
+          value={fontSize}
           onChange={handleFontSizeChange}
-          defaultValue="3"
-          className="text-xs bg-transparent border-none rounded hover:bg-gray-200 focus:outline-none py-1 pl-0.5 pr-1 text-gray-600 cursor-pointer"
-          title="Font Size"
-        >
-          {FONT_SIZES.map((size) => (
-            <option key={size.value} value={size.value}>
-              {size.label}
-            </option>
-          ))}
-        </select>
+          buttonClassName="text-gray-600"
+          options={FONT_SIZES.map((size) => ({ value: size.value, label: size.label, text: size.label }))}
+        />
       </div>
 
       <div className="w-[1px] h-4 bg-gray-300 mx-1" />

@@ -42,6 +42,15 @@ export const SendLaterPopover: React.FC<SendLaterPopoverProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   // Preset options
@@ -89,16 +98,28 @@ export const SendLaterPopover: React.FC<SendLaterPopoverProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/20 backdrop-blur-sm sm:bg-transparent sm:backdrop-blur-none">
-      <div className="relative w-full max-w-sm bg-white rounded-xl border border-gray-200 shadow-xl p-5 space-y-4">
+    <div
+      className="fixed inset-0 z-50 flex items-end justify-center bg-gray-900/25 p-3 sm:items-center"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="send-later-title"
+        className="pop-in relative w-full max-w-sm bg-white rounded-2xl border border-gray-200 shadow-xl p-5 space-y-4"
+      >
         {/* Header */}
         <div className="flex items-center justify-between pb-2 border-b border-gray-100">
           <div className="flex items-center gap-2">
             <Clock className="w-4 h-4 text-emerald-600" />
-            <h3 className="text-sm font-semibold text-gray-900">Send Later</h3>
+            <h3 id="send-later-title" className="text-sm font-semibold text-gray-900">Send later</h3>
           </div>
           <button
+            type="button"
             onClick={onClose}
+            aria-label="Close"
             className="p-1 text-gray-400 hover:text-gray-600 rounded-full hover:bg-gray-100 transition-colors"
           >
             <X className="w-4 h-4" />
@@ -107,9 +128,10 @@ export const SendLaterPopover: React.FC<SendLaterPopoverProps> = ({
 
         {/* Custom Date & Time Picker */}
         <div className="space-y-1.5">
-          <label className="text-xs font-medium text-gray-600">Custom Schedule Time</label>
+          <label htmlFor="send-later-custom" className="text-xs font-medium text-gray-600">Date and time</label>
           <div className="relative">
             <input
+              id="send-later-custom"
               type="datetime-local"
               min={new Date().toISOString().slice(0, 16)}
               value={customDateTimeStr}
@@ -121,7 +143,7 @@ export const SendLaterPopover: React.FC<SendLaterPopoverProps> = ({
 
         {/* Preset Options List */}
         <div className="space-y-1">
-          <div className="text-xs font-medium text-gray-500 mb-1">Preset Choices</div>
+          <div className="text-xs font-medium text-gray-500 mb-1">Quick picks</div>
           <div className="space-y-1 max-h-48 overflow-y-auto">
             {presets.map((preset, idx) => (
               <button
@@ -130,7 +152,7 @@ export const SendLaterPopover: React.FC<SendLaterPopoverProps> = ({
                 onClick={() => handlePresetSelect(preset.date)}
                 className={`w-full text-left px-3 py-2 text-xs rounded-md transition-colors flex items-center justify-between ${
                   Math.abs(selectedTime.getTime() - preset.date.getTime()) < 60000
-                    ? 'bg-emerald-50 text-emerald-700 font-medium border border-emerald-200'
+                    ? 'bg-emerald-50 text-emerald-800 font-medium ring-1 ring-inset ring-emerald-200'
                     : 'text-gray-700 hover:bg-gray-50'
                 }`}
               >

@@ -5,7 +5,8 @@
 // filter popover, and a manual refresh button, reporting changes back up via
 // callback props rather than owning any list data itself.
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useCallback, useState, useEffect, useRef } from 'react';
+import { useDismiss } from '@/lib/use-dismiss';
 import { Search, SlidersHorizontal, RotateCw, X, Check } from 'lucide-react';
 
 export interface FilterOptions {
@@ -21,6 +22,8 @@ interface DashboardHeaderProps {
   filterOptions?: FilterOptions;
   onFilterChange?: (filters: FilterOptions) => void;
   allowedStatuses?: { label: string; value: string }[];
+  /** The page's natural order; only a different order counts as an active filter. */
+  defaultSort?: 'asc' | 'desc';
 }
 
 export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
@@ -30,6 +33,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
   isRefreshing = false,
   filterOptions = { status: 'all', sort: 'desc' },
   onFilterChange,
+  defaultSort = 'desc',
   allowedStatuses = [
     { label: 'All Statuses', value: 'all' },
     { label: 'Sent Only', value: 'sent' },
@@ -46,24 +50,9 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
     setLocalValue(searchValue);
   }, [searchValue]);
 
-  // Click outside to close filter popover
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (
-        filterDropdownRef.current &&
-        !filterDropdownRef.current.contains(event.target as Node)
-      ) {
-        setIsFilterOpen(false);
-      }
-    };
-
-    if (isFilterOpen) {
-      document.addEventListener('mousedown', handleClickOutside);
-    }
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-    };
-  }, [isFilterOpen]);
+  // Click outside or Escape closes the filter popover
+  const closeFilter = useCallback(() => setIsFilterOpen(false), []);
+  useDismiss(filterDropdownRef, isFilterOpen, closeFilter);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const val = e.target.value;
@@ -100,7 +89,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
 
   const isFilterActive =
     (filterOptions.status && filterOptions.status !== 'all') ||
-    filterOptions.sort === 'asc';
+    (filterOptions.sort || defaultSort) !== defaultSort;
 
   return (
     <header className="h-16 px-6 border-b border-gray-200 bg-white flex items-center justify-between gap-4 select-none relative z-20">
@@ -136,7 +125,9 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
           <button
             type="button"
             onClick={() => setIsFilterOpen(!isFilterOpen)}
-            aria-label="Filter"
+            aria-label="Filter and sort"
+            aria-haspopup="true"
+            aria-expanded={isFilterOpen}
             className={`p-2 rounded-full transition-colors relative ${
               isFilterOpen || isFilterActive
                 ? 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
@@ -151,13 +142,13 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
           </button>
 
           {isFilterOpen && onFilterChange && (
-            <div className="absolute right-0 mt-2 w-56 bg-white border border-gray-200 rounded-xl shadow-lg py-2 z-30 text-xs animate-in fade-in slide-in-from-top-1 duration-150">
-              <div className="px-3 py-1.5 font-semibold text-gray-900 border-b border-gray-100 flex items-center justify-between">
+            <div className="absolute right-0 mt-2 w-60 bg-white border border-gray-200 rounded-xl shadow-[0_12px_32px_-12px_rgba(16,24,40,0.22),0_2px_6px_-2px_rgba(16,24,40,0.08)] p-1 z-30 text-xs pop-in">
+              <div className="px-2.5 pt-1.5 pb-2 font-semibold text-gray-900 border-b border-gray-100 flex items-center justify-between">
                 <span>Filter & Sort</span>
                 {isFilterActive && (
                   <button
                     onClick={() => {
-                      onFilterChange({ status: 'all', sort: 'desc' });
+                      onFilterChange({ status: 'all', sort: defaultSort });
                     }}
                     className="text-[11px] text-emerald-600 hover:underline font-normal"
                   >
@@ -167,8 +158,8 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
               </div>
 
               {/* Status Filter */}
-              <div className="py-1.5 border-b border-gray-100">
-                <div className="px-3 py-1 text-[10px] uppercase font-semibold text-gray-400 tracking-wider">
+              <div className="py-1 border-b border-gray-100">
+                <div className="px-2.5 pt-1.5 pb-1 text-[11px] font-medium text-gray-500">
                   Status
                 </div>
                 {allowedStatuses.map((st) => {
@@ -179,8 +170,8 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                       onClick={() => {
                         onFilterChange({ ...filterOptions, status: st.value });
                       }}
-                      className={`w-full flex items-center justify-between px-3 py-1.5 hover:bg-gray-50 transition-colors text-left ${
-                        isSelected ? 'text-emerald-700 font-medium bg-emerald-50/50' : 'text-gray-700'
+                      className={`w-full flex items-center justify-between rounded-lg px-2.5 py-2 hover:bg-gray-100 transition-colors text-left ${
+                        isSelected ? 'text-emerald-800 font-medium bg-emerald-50' : 'text-gray-700'
                       }`}
                     >
                       <span>{st.label}</span>
@@ -191,33 +182,33 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
               </div>
 
               {/* Sort Order */}
-              <div className="py-1.5">
-                <div className="px-3 py-1 text-[10px] uppercase font-semibold text-gray-400 tracking-wider">
-                  Sort By Time
+              <div className="pt-1">
+                <div className="px-2.5 pt-1.5 pb-1 text-[11px] font-medium text-gray-500">
+                  Sort by time
                 </div>
                 <button
                   onClick={() => onFilterChange({ ...filterOptions, sort: 'desc' })}
-                  className={`w-full flex items-center justify-between px-3 py-1.5 hover:bg-gray-50 transition-colors text-left ${
-                    (filterOptions.sort || 'desc') === 'desc'
-                      ? 'text-emerald-700 font-medium bg-emerald-50/50'
+                  className={`w-full flex items-center justify-between rounded-lg px-2.5 py-2 hover:bg-gray-100 transition-colors text-left ${
+                    (filterOptions.sort || defaultSort) === 'desc'
+                      ? 'text-emerald-800 font-medium bg-emerald-50'
                       : 'text-gray-700'
                   }`}
                 >
                   <span>Newest First</span>
-                  {(filterOptions.sort || 'desc') === 'desc' && (
+                  {(filterOptions.sort || defaultSort) === 'desc' && (
                     <Check className="w-3.5 h-3.5 text-emerald-600" />
                   )}
                 </button>
                 <button
                   onClick={() => onFilterChange({ ...filterOptions, sort: 'asc' })}
-                  className={`w-full flex items-center justify-between px-3 py-1.5 hover:bg-gray-50 transition-colors text-left ${
-                    filterOptions.sort === 'asc'
-                      ? 'text-emerald-700 font-medium bg-emerald-50/50'
+                  className={`w-full flex items-center justify-between rounded-lg px-2.5 py-2 hover:bg-gray-100 transition-colors text-left ${
+                    (filterOptions.sort || defaultSort) === 'asc'
+                      ? 'text-emerald-800 font-medium bg-emerald-50'
                       : 'text-gray-700'
                   }`}
                 >
                   <span>Oldest First</span>
-                  {filterOptions.sort === 'asc' && (
+                  {(filterOptions.sort || defaultSort) === 'asc' && (
                     <Check className="w-3.5 h-3.5 text-emerald-600" />
                   )}
                 </button>
