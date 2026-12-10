@@ -112,14 +112,14 @@ export const EmailListRow: React.FC<EmailListRowProps> = ({
   const cleanBodyPreview = email.bodyPreview ? email.bodyPreview.replace(/<[^>]*>?/gm, ' ') : '';
 
   return (
-    <div className="group relative flex items-center justify-between py-3.5 px-6 border-b border-gray-100 hover:bg-gray-50/80 transition-colors cursor-pointer select-none">
+    <div className="group relative flex items-center justify-between py-3 px-4 sm:py-3.5 sm:px-6 border-b border-gray-100 hover:bg-gray-50/80 transition-colors cursor-pointer select-none">
       <Link href={`/dashboard/email/${email.id}`} className="absolute inset-0 z-0">
         <span className="sr-only">View email {email.subject}</span>
       </Link>
 
-      <div className="flex items-center gap-4 min-w-0 flex-1 z-10 pointer-events-none">
+      <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 z-10 pointer-events-none md:flex md:gap-4">
         {/* Recipient */}
-        <div className="w-48 min-w-[160px] truncate text-sm font-medium text-gray-900">
+        <div className="min-w-0 truncate text-sm font-medium text-gray-900 md:w-48 md:min-w-[160px]">
           <span className="text-gray-400 font-normal mr-1">To:</span>
           <HighlightMatch text={email.recipientEmail} query={searchQuery} />
         </div>
@@ -132,7 +132,7 @@ export const EmailListRow: React.FC<EmailListRowProps> = ({
             failureReason={email.failureReason}
           />
           {(email.status === 'sent' || email.status === 'failed') && email.sentAt && (
-            <span className="text-xs text-gray-400 whitespace-nowrap">
+            <span className="text-xs text-gray-400 whitespace-nowrap tabular-nums">
               {new Date(email.sentAt).toLocaleString('en-US', {
                 month: 'short',
                 day: 'numeric',
@@ -145,7 +145,7 @@ export const EmailListRow: React.FC<EmailListRowProps> = ({
         </div>
 
         {/* Subject & Preview Snippet */}
-        <div className="min-w-0 flex-1 truncate text-sm text-gray-900">
+        <div className="col-span-2 min-w-0 truncate text-sm text-gray-900 md:col-span-1 md:flex-1">
           <span className="font-medium text-gray-900">
             <HighlightMatch text={email.subject || '(No Subject)'} query={searchQuery} />
           </span>
@@ -158,7 +158,7 @@ export const EmailListRow: React.FC<EmailListRowProps> = ({
       </div>
 
       {/* Right Affordances */}
-      <div className="flex items-center gap-3 z-10 pointer-events-auto pl-4">
+      <div className="flex items-center gap-1 z-10 pointer-events-auto pl-2 sm:gap-3 sm:pl-4">
 
         {/* Star Icon (hidden in Archived/Trash rows to keep those actions focused) */}
         {!onUnarchive && !onRestore && (
