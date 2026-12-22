@@ -38,7 +38,7 @@ export default function SentEmailsPage() {
         onFilterChange={handleFilterChange}
         allowedStatuses={[
           { label: 'All Sent & Failed', value: 'all' },
-          { label: 'Sent Successfully', value: 'sent' },
+          { label: 'Accepted by Provider', value: 'sent' },
           { label: 'Failed Only', value: 'failed' },
         ]}
       />
@@ -59,7 +59,7 @@ export default function SentEmailsPage() {
           emptyDescription={
             search
               ? 'Try searching with a different recipient email, subject, or keyword.'
-              : 'Scheduled emails will appear here after they are delivered by the worker.'
+              : 'Messages appear here after the provider accepts them or the sending attempt fails. Recipient delivery is not confirmed.'
           }
           actionText="Compose New Email"
           actionHref="/dashboard/compose"

@@ -1,11 +1,12 @@
-// Thin boundary around Nodemailer/Ethereal SMTP so the rest of the app never
-// touches transport details directly. Caches one transporter per sender,
+// Mail delivery boundary: delegates HTTPS delivery to Resend when selected.
+// Otherwise it uses Nodemailer/Ethereal and caches one transporter per sender,
 // falls back to an Ethereal test account when a sender has no credentials.
 // Reports transport failures to the worker's retry policy.
 
 import nodemailer, { Transporter } from 'nodemailer';
 import { config } from '../config/env';
 import { Sender } from '../types/db';
+import { EmailProviderError, ResendService } from './resend.service';
 
 export interface SendEmailPayload {
   sender?: Sender | null;
@@ -25,18 +26,18 @@ export interface SendEmailResult {
 
 export class SmtpService {
   private static cachedTransporters = new Map<string, Transporter>();
-  private static defaultEtherealAccount: nodemailer.TestAccount | null = null;
+  private static defaultEtherealAccount: Awaited<ReturnType<typeof nodemailer.createTestAccount>> | null = null;
 
   /**
    * Initializes or retrieves a default Ethereal test account if credentials are not specified
    */
-  private static async getDefaultEtherealAccount(): Promise<nodemailer.TestAccount | null> {
+  private static async getDefaultEtherealAccount(): Promise<Awaited<ReturnType<typeof nodemailer.createTestAccount>> | null> {
     if (!this.defaultEtherealAccount) {
       if (config.smtp.user && config.smtp.pass) {
         this.defaultEtherealAccount = {
           user: config.smtp.user,
           pass: config.smtp.pass,
-          smtp: { host: config.smtp.host, port: config.smtp.port, secure: false },
+          smtp: { host: config.smtp.host, port: config.smtp.port, secure: config.smtp.port === 465 },
           imap: { host: 'imap.ethereal.email', port: 993, secure: true },
           pop3: { host: 'pop3.ethereal.email', port: 995, secure: true },
           web: 'https://ethereal.email',
@@ -48,6 +49,7 @@ export class SmtpService {
           console.log(`[SMTP] Ethereal account ready: ${this.defaultEtherealAccount.user}`);
         } catch (err: any) {
           console.warn('[SMTP] Could not create remote Ethereal account.');
+          throw new Error('Unable to create an Ethereal test account; retry or configure SMTP credentials.');
         }
       }
     }
@@ -72,7 +74,7 @@ export class SmtpService {
     let port = sender?.smtp_port || config.smtp.port;
     let user = sender?.smtp_user || config.smtp.user;
     let pass = sender?.smtp_pass || config.smtp.pass;
-    let secure = sender?.smtp_secure || false;
+    let secure = sender?.smtp_secure || port === 465;
     const fromEmail = sender?.email || config.smtp.fromEmail;
     const fromName = sender?.display_name || config.smtp.fromName;
 
@@ -120,6 +122,10 @@ export class SmtpService {
    * Sends an email via SMTP and captures any provider preview URL.
    */
   static async sendEmail(payload: SendEmailPayload): Promise<SendEmailResult> {
+    if (config.mail.provider === 'resend') return ResendService.sendEmail(payload);
+    if (config.mail.provider !== 'smtp') {
+      throw new EmailProviderError('MAIL_PROVIDER must be smtp or resend.', true);
+    }
     const { sender, to, subject, html, text, messageId } = payload;
     const { transporter, fromAddress } = await this.getTransporter(sender);
 

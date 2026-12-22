@@ -28,6 +28,11 @@ const ETHEREAL_HOST = 'smtp.ethereal.email';
 
 export class SenderService {
   static async resolveCredentials(input: SenderCredentialInput): Promise<SenderCredentials> {
+    if (config.mail.provider === 'resend') {
+      return {
+        smtpHost: '', smtpPort: 587, smtpUser: '', smtpPass: '', smtpSecure: false, ownInbox: false,
+      };
+    }
     if (input.smtpUser && input.smtpPass) {
       const port = input.smtpPort || config.smtp.port;
       return {

@@ -24,7 +24,7 @@ import { emailsFailed, emailsSent, rateLimitDeferrals, smtpLatency } from '../me
  */
 export const isPermanentSendError = (err: any): boolean => {
   const code = Number(err?.responseCode);
-  return (code >= 500 && code < 600) || err?.code === 'EENVELOPE';
+  return err?.permanent === true || (code >= 500 && code < 600) || err?.code === 'EENVELOPE';
 };
 
 export const UNCERTAIN_DELIVERY_REASON =

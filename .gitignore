@@ -25,6 +25,7 @@ coverage/
 
 # Environment files
 .env
+.env.*
 .env*.local
 !.env.example
 
@@ -43,6 +44,7 @@ pnpm-debug.log*
 *.sln
 # TypeScript build info
 *.tsbuildinfo
+frontend/next-env.d.ts
 
 # Vercel & Turbo
 .vercel

@@ -42,6 +42,7 @@ export const EmailComposer: React.FC = () => {
 
   // Form State
   const [senders, setSenders] = useState<SenderOption[]>([]);
+  const [mailProvider, setMailProvider] = useState('smtp');
   const [selectedSenderId, setSelectedSenderId] = useState<string>('');
   const [recipients, setRecipients] = useState<string[]>([]);
   const [subject, setSubject] = useState('');
@@ -66,7 +67,8 @@ export const EmailComposer: React.FC = () => {
 
   const loadSenders = async (selectSenderId?: string) => {
     try {
-      const res = await fetchApi<{ senders: SenderOption[] }>('/api/senders');
+      const res = await fetchApi<{ senders: SenderOption[]; mailProvider?: string }>('/api/senders');
+      setMailProvider(res.mailProvider || 'smtp');
       if (res.senders && res.senders.length > 0) {
         setSenders(res.senders);
         const target = selectSenderId
@@ -591,6 +593,7 @@ export const EmailComposer: React.FC = () => {
 
       <AddSenderModal
         isOpen={isAddSenderOpen}
+        mailProvider={mailProvider}
         onClose={() => setIsAddSenderOpen(false)}
         onCreated={handleSenderCreated}
       />

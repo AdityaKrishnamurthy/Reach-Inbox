@@ -8,6 +8,7 @@ import { z } from 'zod';
 import { query } from '../db';
 import { Sender } from '../types/db';
 import { SenderService } from '../services/sender.service';
+import { config } from '../config/env';
 
 const createSenderSchema = z.object({
   displayName: z.string().min(1, 'Display name is required').max(255),
@@ -37,7 +38,10 @@ export class SenderController {
        FROM senders WHERE active = TRUE ORDER BY is_default DESC, display_name ASC`
       );
 
-      res.json({ senders: result.rows });
+      res.json({
+        senders: result.rows.map((sender) => config.mail.provider === 'resend' ? { ...sender, own_inbox: false } : sender),
+        mailProvider: config.mail.provider,
+      });
     } catch (error: any) {
       console.error('[List Senders Error]:', error);
       res.status(500).json({ error: 'Failed to retrieve senders' });

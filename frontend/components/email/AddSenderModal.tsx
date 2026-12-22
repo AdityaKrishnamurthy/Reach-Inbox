@@ -18,11 +18,12 @@ interface SenderOption {
 
 interface AddSenderModalProps {
   isOpen: boolean;
+  mailProvider?: string;
   onClose: () => void;
   onCreated: (sender: SenderOption) => void;
 }
 
-export const AddSenderModal: React.FC<AddSenderModalProps> = ({ isOpen, onClose, onCreated }) => {
+export const AddSenderModal: React.FC<AddSenderModalProps> = ({ isOpen, mailProvider = 'smtp', onClose, onCreated }) => {
   const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState('');
   const [showAdvanced, setShowAdvanced] = useState(false);
@@ -125,15 +126,15 @@ export const AddSenderModal: React.FC<AddSenderModalProps> = ({ isOpen, onClose,
             />
           </div>
 
-          <button
+          {mailProvider === 'smtp' && <button
             type="button"
             onClick={() => setShowAdvanced(!showAdvanced)}
             className="text-xs text-gray-500 hover:text-gray-700 transition-colors"
           >
             {showAdvanced ? 'Hide' : 'Use an existing Ethereal account (optional)'}
-          </button>
+          </button>}
 
-          {showAdvanced && (
+          {mailProvider === 'smtp' && showAdvanced && (
             <div className="space-y-3 pt-1">
               <div className="space-y-1">
                 <label className="text-xs font-medium text-gray-600">Ethereal SMTP User</label>
@@ -160,6 +161,13 @@ export const AddSenderModal: React.FC<AddSenderModalProps> = ({ isOpen, onClose,
                 own rate limit and delay counters.
               </p>
             </div>
+          )}
+
+          {mailProvider === 'resend' && (
+            <p className="text-xs text-gray-500">
+              Mail sends from the app’s verified address. Replies go to this sender’s email.
+              Each sender keeps a separate rate limit and sending pace.
+            </p>
           )}
 
           <div className="flex items-center justify-end gap-2 pt-2 border-t border-gray-100">

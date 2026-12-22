@@ -20,6 +20,10 @@ export const config = {
   redisUrl: process.env.REDIS_URL || 'redis://localhost:6379',
   shutdownTimeoutMs: parseInt(process.env.SHUTDOWN_TIMEOUT_MS || '30000', 10),
   sessionSecret: process.env.SESSION_SECRET || 'local_session_secret_change_before_production_32chars',
+  mail: {
+    provider: process.env.MAIL_PROVIDER || 'smtp',
+    resendApiKey: process.env.RESEND_API_KEY || '',
+  },
   google: {
     clientId: process.env.GOOGLE_CLIENT_ID || '',
     clientSecret: process.env.GOOGLE_CLIENT_SECRET || '',
