@@ -5,6 +5,7 @@
 // onClick override is supplied).
 
 import React from 'react';
+import { API_BASE } from '@/lib/api';
 
 interface GoogleLoginButtonProps {
   onClick?: () => void;
@@ -19,8 +20,7 @@ export const GoogleLoginButton: React.FC<GoogleLoginButtonProps> = ({
     if (onClick) {
       onClick();
     } else {
-      const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
-      window.location.href = `${apiUrl}/api/auth/google`;
+      window.location.href = `${API_BASE}/api/auth/google`;
     }
   };
 

@@ -3,7 +3,8 @@
 // cookie-based credentials, and translation of non-OK responses into a
 // typed ApiError (including field-level validation errors).
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
+export const API_BASE = process.env.NEXT_PUBLIC_API_URL ??
+  (process.env.NODE_ENV === 'production' ? '' : 'http://localhost:5000');
 
 export interface ApiResponse<T = any> {
   data?: T;
