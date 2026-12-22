@@ -5,6 +5,18 @@
 
 Reach-Inbox lets you schedule email batches and follow each recipient's state from the dashboard. PostgreSQL stores the schedule, and BullMQ processes each job when it is due. The backend reconciles pending rows at startup, so a restart between saving and enqueueing does not silently drop the schedule. The Next.js dashboard supports recipient uploads, multiple sender identities, per-sender pacing, and Google sign-in. Delivery uses SMTP for local sandbox testing or Resend over HTTPS for hosts that block SMTP.
 
+## Screenshots
+
+Captured from the hosted app with a sample draft.
+
+**Compose:** rich-text editing, recipient uploads, per-sender pacing and hourly limits.
+
+![Reach-Inbox email composer with a sample product-update draft](docs/screenshots/compose.jpg)
+
+**Schedule:** choose a date and time or use a quick preset.
+
+![Reach-Inbox scheduling dialog with custom date and quick time options](docs/screenshots/scheduling.jpg)
+
 ## Hosted app
 
 **[Open Reach-Inbox](https://reach-inbox-lilac-one.vercel.app/)** ·
