@@ -1,10 +1,11 @@
 # Deployment preparation — December 22, 2026
 
-No deployment is authorized yet. Changes are prepared on
-`prepare-reach-inbox-deployment` for owner review. The existing Render service
-tracks `main` with automatic deploys enabled, so `main` is left unchanged.
-The old repository homepage has been cleared. Historical custom-domain URLs
-were removed from environment examples; DNS and hosting resources were not deleted.
+The owner approved deployment after reviewing `prepare-reach-inbox-deployment`.
+All prepared changes are merged into `main`. The frontend is live at
+https://reach-inbox-lilac-one.vercel.app/ and the API is
+https://reach-inbox-v5kt.onrender.com. Historical custom-domain links were
+removed from examples and Google configuration; unrelated DNS/resources were
+not deleted. The repository homepage now points to the verified new frontend.
 
 ## Verified
 
@@ -27,16 +28,38 @@ were removed from environment examples; DNS and hosting resources were not delet
 - MIT license retained; generated Next types/build caches and secret env files
   excluded from Git. Real provider credentials are not committed.
 
-## Before the owner-approved deployment
+## Hosted deployment verification
 
-1. Approve merging/deploying the review branch and select the intended hosting URLs.
-2. Verify a Resend sender domain for general recipients. The locally configured
-   onboarding sender is limited to account-owner testing.
-3. Configure the host with `MAIL_PROVIDER=resend`, `RESEND_API_KEY`,
-   `SMTP_FROM_EMAIL`, `SMTP_FROM_NAME`, PostgreSQL/Redis URLs and session secret.
-   No Resend credentials have been synced to the old Render deployment.
-4. Verify the existing Google OAuth credentials and register the approved API
-   callback. Update backend frontend origin and frontend API URL together.
-5. Check Google sign-in, schedule-to-provider delivery, saved states and links
-   on the actual hosted application. Add a live badge and homepage only after
-   those checks pass. Free hosts can sleep and delay scheduled sends.
+- Implementation `46f744a`; [main CI passed](https://github.com/AdityaKrishnamurthy/Reach-Inbox/actions/runs/51108295179).
+- Vercel frontend deployment `dpl_J95huKWeSTznUuGRUt27Mx8MHuLD` is Ready.
+- Render deployment `dep-dcla97rtqb8s73dlva70` is live. Server-only Resend
+  configuration is set, preserving existing Redis and Google credentials.
+- The original Render build failed by including test files without dev packages.
+  `tsconfig.build.json` now excludes tests from production output; CI retains full
+  checks. `NPM_CONFIG_WORKSPACE=backend` selects the backend for the existing service.
+- The original database endpoint returned ENOTFOUND. A fresh isolated Neon project
+  `plain-band-89970096` now supplies `email_scheduler` in Singapore. Repository
+  migrations succeeded over a direct TLS connection; application traffic uses
+  a pooled TLS connection with certificate verification. No old database data
+  could be migrated from the unavailable host.
+- `/api/health`: HTTP 200, `db=connected`, `redis=connected`.
+- Google callback and browser origin use the new Vercel hostname. Obsolete custom
+  domains and the unused direct Render callback were removed from Google OAuth
+  configuration. Existing client credentials were retained.
+- Real Google sign-in reached the hosted dashboard and created the session/user.
+  API requests are proxied through Next.js to preserve same-site cookies.
+- One separately approved hosted verification email was composed and sent through
+  the real UI. It moved to Sent, survived a page reload, and Resend reported Opened.
+  This verifies the actual deployed database, queue, worker and provider path.
+
+## Remaining limits
+
+- Google OAuth is still in Testing mode with one configured test user. The
+  console disables Publish app and requests completion of Branding configuration;
+  public sign-in is not yet enabled. The home page and authorized domain are saved;
+  privacy-policy and terms URLs remain unset. No policy statements were invented.
+- Verify a Resend domain before sending to general recipients; the onboarding
+  sender is restricted to the account-owner test address.
+- Free Render can sleep and delay scheduled sends. Neon/Redis/provider quotas apply.
+- Three moderate dependency advisories, React 18 deprecation and compiler lint
+  migration warnings remain as recorded above. No high/critical audit findings remain.

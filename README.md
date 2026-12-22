@@ -1,18 +1,41 @@
 # Reach-Inbox
 
 [![CI](https://github.com/AdityaKrishnamurthy/Reach-Inbox/actions/workflows/ci.yml/badge.svg)](https://github.com/AdityaKrishnamurthy/Reach-Inbox/actions/workflows/ci.yml)
+[![Live Demo](https://img.shields.io/badge/demo-live-00A36C)](https://reach-inbox-lilac-one.vercel.app/)
 
 Reach-Inbox lets you schedule email batches and follow each recipient's state from the dashboard. PostgreSQL stores the schedule, and BullMQ processes each job when it is due. The backend reconciles pending rows at startup, so a restart between saving and enqueueing does not silently drop the schedule. The Next.js dashboard supports recipient uploads, multiple sender identities, per-sender pacing, and Google sign-in. Delivery uses SMTP for local sandbox testing or Resend over HTTPS for hosts that block SMTP.
 
-## Deployment status
+## Hosted app
 
-**A new deployment is awaiting owner approval.** The previous custom-domain
-website link has been removed from the repository's About section and environment
-examples. No replacement live URL is advertised before deployment and verification.
+**[Open Reach-Inbox](https://reach-inbox-lilac-one.vercel.app/)** ·
+**[API health](https://reach-inbox-v5kt.onrender.com/api/health)**
 
-Preparation is on `prepare-reach-inbox-deployment`. The old Render service deploys
-automatically from `main`, so this review branch keeps the GitHub push separate
-from deployment. Merge or deploy only after approval.
+The frontend runs on Vercel; Render runs the API and worker, Neon PostgreSQL
+stores schedules and users, and the existing Redis service holds the queue.
+The approved review branch and earlier fixes are merged into `main`.
+
+**Email demo limit:** Resend currently uses its onboarding sender, which can
+send only to the project owner's verified test address. A verified Resend
+sending domain is still required before general recipients can receive email.
+The dashboard reports provider rejections instead of pretending delivery succeeded.
+
+**Sign-in demo limit:** Google OAuth remains in Testing mode with the owner's
+test account enabled. Google currently disables publication until its Branding
+configuration is complete. Public Google sign-in is not yet verified or enabled.
+
+### Try it out
+
+1. Open the app and choose **Go to Login → Continue with Google**.
+2. Open **Compose**, choose a sender, add recipients, a subject and a message.
+3. Use **Schedule send later**, or send immediately to an authorized test recipient.
+4. Follow the message in **Scheduled** and **Sent**; open it to inspect its state.
+
+Google sign-in, persisted sessions, and a complete hosted test email through
+Neon → Redis/BullMQ → Render worker → Resend were verified. Resend reported
+the approved test message as **Opened**; the saved message survived page reload.
+Render Free can take about a minute to wake after inactivity and can delay
+scheduled sends while asleep. Old Render database data was not migrated because
+that database's address no longer resolves; this deployment uses a fresh Neon database.
 
 ## Features and recent fixes
 
@@ -103,7 +126,18 @@ sequenceDiagram
 
 ## Deployment configuration
 
-The frontend can run on Vercel, the API and worker on Render, PostgreSQL on a managed database, and Redis on Upstash. Set `NEXT_PUBLIC_API_URL` on the frontend and `FRONTEND_URL` on the backend. Configure the production Google callback with `GOOGLE_CALLBACK_URL`. Deploy frontend and API under the same parent domain when relying on first-party cookies. Store runtime credentials in the hosting environment.
+On Vercel, set server-side `BACKEND_API_ORIGIN` to the Render origin and leave
+`NEXT_PUBLIC_API_URL` empty. Next.js proxies `/api/*` through the frontend
+hostname, keeping sign-in cookies on the same site. Set backend `FRONTEND_URL`
+to the public frontend URL and `GOOGLE_CALLBACK_URL` to that frontend URL plus
+`/api/auth/google/callback`; register the exact callback in Google Cloud.
+Local development can keep `NEXT_PUBLIC_API_URL=http://localhost:5000`.
+Credentials stay in the backend hosting environment, never browser variables.
+
+The existing Render service uses `NPM_CONFIG_WORKSPACE=backend` so its npm install,
+build, and start commands select the API workspace. Its production build excludes
+test files; CI still checks and runs the full test suite. The PostgreSQL driver
+is unchanged, with a pooled Neon URL and certificate verification enabled.
 
 ### Resend on Render Free
 
@@ -150,8 +184,10 @@ backend/frontend type checks and production builds passed, and lint passed with
 migration warnings. The real SMTP capture saw exactly one message after a
 duplicate schedule request; the HTTPS queue test survived a simulated 429 and
 retried with the same key. A separately approved real Resend verification email
-was accepted and shown as **Delivered** in the provider dashboard. This does not
-certify a hosted deployment or unrestricted recipient sending.
+was accepted and shown as **Delivered** in the provider dashboard. A subsequent
+approved test from the actual hosted UI completed the entire live worker flow
+and was reported **Opened** by Resend. General-recipient sending still needs
+domain verification. [Deployment and CI evidence](docs/deployment-preparation.md).
 
 The dependency audit has no high or critical findings; three moderate findings
 remain in the BullMQ/cron-parser/semver dependency chain. React 18 deprecation
